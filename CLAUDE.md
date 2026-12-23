@@ -14,6 +14,7 @@ Contest build: India AI Open, Round 2, AI Engineer (Build level).
 - The judges want commits across the 5 days. Commit each small piece when it works, and push at least once a day.
 - Commit history must be honest: never fake, backdate or split commits just to look busy.
 - Before each commit: show me git status, tell me in one line what changed, and suggest a short clear message.
+- No "Co-Authored-By" or other AI attribution lines in commit messages. I record AI use in docs/ai-log.md.
 - Before each push: check that .env, API keys and passwords are not included.
 
 ## How to work with me
@@ -89,14 +90,21 @@ The hidden tests connect straight to the MCP server, so Genie's prompt cannot pr
 12. README, ARCHITECTURE.md, walkthrough practice. READY TO SUBMIT here
 13. Bonus: voice ordering (speech in and out), then Hinglish
 
-Day plan: Tue 22 = basics + step 1. Wed 23 = steps 2-4. Thu 24 = steps 5-7. Fri 25 = steps 8-10.
-Sat 26 = steps 11-12. Sun 27 = step 13, final testing and submit.
+Day plan: Tue 22 = step 1 (done). Wed 23 = steps 2-3. Thu 24 = steps 4-6. Fri 25 = steps 7-9.
+Sat 26 = steps 10-12, ready to submit by night. Sun 27 = step 13 (voice), final testing, practice, then submit.
 
 ## Bonus rules
 - Bonus is up to +30, but the total is capped at 100, so it can only win back marks lost elsewhere.
 - Do not start step 13 until steps 1-12 work on the live link.
 - Voice must use the same Genie agent and the same safety rules. Speaking "yes" still needs the cart preview first.
-- Try the browser's built-in speech features first (free, no extra key). Typing must keep working if voice fails.
+- The browser's built-in speech is free and needs no extra key. Typing must keep working if voice fails.
+- Voice needs both speech-to-text (STT) and text-to-speech (TTS).
+- First: build voice with the browser's built-in STT and TTS, and get it working live.
+- Then: try Vaani AI as an upgrade. Vaani does the STT and TTS, and Genie stays the brain through Vaani's "Bring Your Own LLM" WebSocket, with the same safety rules.
+- Vaani docs: https://docs.vaanivoice.ai/guides/byol.md and https://docs.vaanivoice.ai/api-reference/trigger-call.md
+- Test first whether Vaani's "Bring Your Own LLM" works in a browser session. The docs don't confirm this.
+- If we run out of time, skip Vaani, not voice.
+- The key is VAANI_API_KEY in .env. Never print it, commit it or send it to the browser.
 
 ## Before submitting
 - Repo is public, created after 21 Dec, with commits across the days
