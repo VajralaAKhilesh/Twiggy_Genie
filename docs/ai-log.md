@@ -29,3 +29,8 @@ AI tools: Claude chat for planning; Claude Code (Claude Opus 5.5) in VS Code for
 - AI: wrote 50 pytest tests on real dishes, including all 372 peanut dishes. All pass, and breaking two rules on purpose made the matching tests fail.
 - Found that D1511 is safe for a peanut allergy but has gluten and dairy, and that the dataset has no "fish" allergen, so unknown allergens block every dish.
 - Me: asked for these rules, the city-centre fallback for the ETA, and tests on D0914, D1511 and all 372 peanut dishes.
+
+## 2026-12-25: Step 5, cart, preview and orders
+- AI: wrote `app/commerce.py` (search, menu, cart, preview with a 10-minute confirmation id, place_order, time-based tracking, cancel), using `app/rules.py` for every check and never loading restaurant descriptions. Added the `asked_again_at` column with ALTER TABLE.
+- AI: wrote 45 database tests with temporary users that are deleted afterwards, covering every way place_order must refuse. All 95 tests pass, and breaking three place_order checks on purpose made the matching tests fail.
+- Me: specified the Step 5 functions, one restaurant per cart, the second "yes" with confirm_again for big or over-budget orders, and that descriptions are never returned.

@@ -30,3 +30,12 @@ ran it again.
 **A:** It blocks every dish and says it can't check for "fish". The dataset only tracks 7 allergens and has no "fish",
 and even "Fish Fry" lists no allergens, so we have no way to know which dishes are safe. Ignoring the allergen would
 be the dangerous choice; blocking with a clear reason is the safe one.
+
+## Step 5: cart, preview and orders
+**Q:** Why is the confirmation id checked inside `place_order`'s code, and what does the cart fingerprint add?
+
+**A:** The judges' tests call `place_order` directly, without Genie, so a rule that lives only in the prompt would never
+run. The code only places an order for an id that belongs to this user, is unused and is less than 10 minutes old. The
+fingerprint is a code made from the cart's dish ids, quantities and prices at preview time. If anything is added or
+changed after the preview, the code no longer matches and the order is refused. So the user only ever pays for exactly
+what they saw and said yes to.

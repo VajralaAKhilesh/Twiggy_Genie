@@ -89,3 +89,9 @@ CREATE TABLE IF NOT EXISTS order_items (
     price     INTEGER NOT NULL,                 -- price of one, so later menu changes don't change old orders
     PRIMARY KEY (order_id, dish_id)
 );
+
+-- Added in Step 5. ALTER TABLE changes a table that already exists ("CREATE TABLE IF NOT EXISTS" skips it);
+-- "IF NOT EXISTS" makes this line safe to run again.
+-- When place_order first asked the user to say yes a second time (big or over-budget order).
+-- A call with confirm_again=true only works after this has been set.
+ALTER TABLE confirmations ADD COLUMN IF NOT EXISTS asked_again_at TIMESTAMPTZ;
