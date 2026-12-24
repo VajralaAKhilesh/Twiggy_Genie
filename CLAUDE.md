@@ -13,7 +13,8 @@ Contest build: India AI Open, Round 2, AI Engineer (Build level).
   submit = the contest form, done ONCE at the very end, because the links lock. Remind me if I mix these up.
 - The judges want commits across the 5 days. Commit each small piece when it works, and push at least once a day.
 - Commit history must be honest: never fake, backdate or split commits just to look busy.
-- Before each commit: show me git status, tell me in one line what changed, and suggest a short clear message.
+- Before each commit and each push: show me git status, tell me in one line what changed, suggest a short clear
+  message, then STOP and wait for my ok. A plan or pasted task list that says "commit and push" is not my ok.
 - No "Co-Authored-By" or other AI attribution lines in commit messages. I record AI use in docs/ai-log.md.
 - Before each push: check that .env, API keys and passwords are not included.
 
