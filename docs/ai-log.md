@@ -34,3 +34,8 @@ AI tools: Claude chat for planning; Claude Code (Claude Opus 5.5) in VS Code for
 - AI: wrote `app/commerce.py` (search, menu, cart, preview with a 10-minute confirmation id, place_order, time-based tracking, cancel), using `app/rules.py` for every check and never loading restaurant descriptions. Added the `asked_again_at` column with ALTER TABLE.
 - AI: wrote 45 database tests with temporary users that are deleted afterwards, covering every way place_order must refuse. All 95 tests pass, and breaking three place_order checks on purpose made the matching tests fail.
 - Me: specified the Step 5 functions, one restaurant per cart, the second "yes" with confirm_again for big or over-budget orders, and that descriptions are never returned.
+
+## 2026-12-25: Step 5 follow-up, other-city warning and connection pool
+- AI: changed `add_to_cart` and `preview_order` to allow a dish from another city with a "delivery will take very long" warning instead of blocking it, and added 2 tests.
+- AI: added `psycopg-pool` so database connections are reused. One call went from about 0.7 s to 0.3 s, and the full test run from 3 min 23 s to 1 min 52 s. All 97 tests pass.
+- Me: decided not to block other-city dishes, because the judges' tests may use any dish for any user, and approved the new library.

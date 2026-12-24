@@ -15,6 +15,7 @@ import secrets
 
 from app.db import get_connection
 from app.rules import (
+    CITY_CENTRES,
     SECOND_CONFIRMATION_ABOVE,
     check_allergens,
     check_budget,
@@ -105,6 +106,22 @@ def _dish_view(dish, eta):
 
 def _delivery_address(user):
     return user.get("address") or f"Centre of {user.get('city')} (no address saved)"
+
+
+def _other_city_warning(user, restaurant, eta):
+    """A warning when the restaurant is in a different city from the user, or "" when it's the same city.
+    We don't block it, because any user may order any dish, but delivery will take very long."""
+    user_city = (user.get("city") or "").strip().lower()
+    restaurant_city = restaurant["city"].strip().lower()
+    if not user_city or user_city == restaurant_city:
+        return ""
+    if user_city in CITY_CENTRES and CITY_CENTRES[user_city] == CITY_CENTRES.get(restaurant_city):
+        return ""   # two names for the same city, like Bangalore and Bengaluru
+    warning = (f"{restaurant['name']} is in {restaurant['city']}, but you are in {user['city']}, "
+               "so delivery will take very long")
+    if eta is not None:
+        warning += f" (about {eta} minutes)"
+    return warning + "."
 
 
 # ---------- Cart helpers ----------
@@ -323,7 +340,8 @@ def view_cart(user):
 
 def add_to_cart(user, dish_id, quantity=1):
     """Add a dish, after checking allergens, diet and that the restaurant is open.
-    Adding a dish that is already in the cart adds to its quantity."""
+    Adding a dish that is already in the cart adds to its quantity.
+    A dish from another city is allowed, with a warning that delivery will take very long."""
     _check_quantity(quantity, lowest=1)
     dish_id = _clean_id(dish_id)
     with get_connection() as connection:
@@ -357,7 +375,13 @@ def add_to_cart(user, dish_id, quantity=1):
             (user["id"], dish_id, already + quantity),
         )
         cart = _load_cart(connection, user["id"])
-    return _cart_summary(cart, restaurant)
+
+    result = _cart_summary(cart, restaurant)
+    result["warnings"] = []
+    city_warning = _other_city_warning(user, restaurant, _eta_or_none(dish, restaurant, user))
+    if city_warning:
+        result["warnings"].append(city_warning)
+    return result
 
 
 def update_cart_item(user, dish_id, quantity):
@@ -399,7 +423,11 @@ def preview_order(user):
         _refuse_unsafe_cart(user, cart, restaurant)
         total = _cart_total(cart)
         eta = _cart_eta(cart, restaurant, user)
-        warnings = _reasons_to_ask_again(user, total)
+        ask_again_reasons = _reasons_to_ask_again(user, total)
+        warnings = list(ask_again_reasons)          # a copy, so adding to it doesn't change ask_again_reasons
+        city_warning = _other_city_warning(user, restaurant, eta)
+        if city_warning:
+            warnings.append(city_warning)           # shown to the user, but doesn't need a second yes
 
         confirmation_id = secrets.token_urlsafe(16)   # random and hard to guess, like "kX3v9Q..."
         saved = connection.execute(
@@ -410,8 +438,8 @@ def preview_order(user):
         ).fetchone()
 
     next_step = "Show this preview to the user and wait for a clear yes. Then call place_order with this confirmation_id."
-    if warnings:
-        next_step += " Because of the warnings, place_order will then ask for a second yes."
+    if ask_again_reasons:
+        next_step += " Because of the total or the budget, place_order will then ask for a second yes."
     summary = _cart_summary(cart, restaurant)
     return {
         "confirmation_id": confirmation_id,
@@ -422,7 +450,7 @@ def preview_order(user):
         "eta_minutes": eta,
         "delivery_address": _delivery_address(user),
         "warnings": warnings,
-        "needs_confirm_again": len(warnings) > 0,
+        "needs_confirm_again": len(ask_again_reasons) > 0,
         "next_step": next_step,
     }
 

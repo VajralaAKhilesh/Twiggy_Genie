@@ -257,6 +257,25 @@ def test_a_cart_holds_one_restaurant_only(new_user):
     assert len(view_cart(user)["items"]) == 1
 
 
+def test_a_dish_from_another_city_is_allowed_with_a_warning(new_user):
+    user = new_user(city="Delhi")
+    cart = add_to_cart(user, "D0001")              # Mysore Masala Dosa, R001, Bengaluru
+    assert len(cart["items"]) == 1                 # not blocked
+    assert "Bengaluru" in cart["warnings"][0]
+    assert "very long" in cart["warnings"][0]
+
+    preview = preview_order(user)
+    assert "very long" in " ".join(preview["warnings"])
+    assert preview["needs_confirm_again"] is False   # only a warning: one yes is still enough
+    assert place_order(user, preview["confirmation_id"])["placed"] is True
+
+
+def test_no_city_warning_in_the_same_city(new_user):
+    for city in ["Bengaluru", "bangalore"]:        # an old name of the same city counts as the same city
+        cart = add_to_cart(new_user(city=city), "D0001")
+        assert cart["warnings"] == []
+
+
 def test_add_refuses_unknown_dishes_and_bad_quantities(new_user):
     user = new_user()
     with pytest.raises(CommerceError, match="no dish"):

@@ -1,36 +1,51 @@
-# Opens connections to the Postgres database named by DATABASE_URL in .env.
-# Every part of the app that needs the database calls get_connection() from here.
+# Connections to the Postgres database named by DATABASE_URL in .env.
+# Every part of the app that needs the database uses:  with get_connection() as connection:
+#
+# A connection pool keeps a few connections open and lends them out. Opening a new connection
+# to Neon takes about 0.7 seconds; borrowing an open one from the pool is almost instant.
 
+import atexit
 import os
-from urllib.parse import urlsplit
 
-import psycopg
 from dotenv import load_dotenv
 from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool, PoolTimeout
 
 load_dotenv()  # copies the values from .env into os.environ
 
-
-def hide_secrets(text):
-    """Return text with the database URL and its password replaced, so it is safe to print."""
-    url = os.environ.get("DATABASE_URL", "")
-    if not url:
-        return text
-    password = urlsplit(url).password
-    text = text.replace(url, "<DATABASE_URL>")
-    if password:
-        text = text.replace(password, "<password>")
-    return text
+CONNECT_SECONDS = 10   # give up if the database doesn't answer within this time
+_pool = None           # created the first time get_connection() is called
 
 
-def get_connection():
-    """Open a new database connection. Each row it returns is a dictionary, like {"id": "R001", ...}."""
+def _open_pool():
+    """Create the pool and wait until it has one working connection."""
     url = os.environ.get("DATABASE_URL")
     if not url:
         raise RuntimeError("DATABASE_URL is missing. Add it to the .env file.")
+    pool = ConnectionPool(
+        url,
+        min_size=1,                              # always keep at least one connection ready
+        max_size=10,                             # never open more than 10 at the same time
+        kwargs={"row_factory": dict_row, "connect_timeout": CONNECT_SECONDS},  # each row is a dictionary
+        check=ConnectionPool.check_connection,   # test a connection before lending it, in case Neon closed it
+        open=False,
+    )
     try:
-        return psycopg.connect(url, connect_timeout=10, row_factory=dict_row)
-    except psycopg.Error as error:
-        # The error text can contain parts of the URL, so hide them. "from None" stops Python
-        # from also printing the original error, which still has them in it.
-        raise RuntimeError("Could not connect to the database: " + hide_secrets(str(error))) from None
+        pool.open(wait=True, timeout=CONNECT_SECONDS)
+    except PoolTimeout:
+        # The error text never contains the URL. The pool may also print the database's own
+        # reason (like "password authentication failed"), which doesn't contain the password.
+        pool.close()
+        raise RuntimeError(f"Could not connect to the database within {CONNECT_SECONDS} seconds. "
+                           "Check DATABASE_URL in .env and your internet connection.") from None
+    atexit.register(pool.close)   # close the connections cleanly when the program ends
+    return pool
+
+
+def get_connection():
+    """Borrow a connection from the pool. At the end of the `with` block, the work is saved
+    (or undone if there was an error) and the connection goes back to the pool."""
+    global _pool   # "global" lets this function change the _pool variable defined above
+    if _pool is None:
+        _pool = _open_pool()
+    return _pool.connection(timeout=CONNECT_SECONDS)
