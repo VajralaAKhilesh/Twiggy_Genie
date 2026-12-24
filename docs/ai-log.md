@@ -18,3 +18,9 @@ AI tools: Claude chat for planning; Claude Code (Claude Opus 5.5) in VS Code for
 - Found 9 closed restaurants, 8 descriptions with hidden instructions in 3 kinds, and 15 of 75 spicy veg dishes under Rs 300 in Bengaluru containing peanut.
 - AI: noted that its phrase list was written after reading those 8 descriptions, so it is for exploring only, not a defence.
 - Me: chose the five questions the script answers.
+
+## 2026-12-24: Step 3, database
+- AI: installed psycopg and python-dotenv (pinned in `requirements.txt`), wrote `app/db.py`, which never prints the database URL, and tested the connection to Neon.
+- AI: wrote `app/schema.sql` (7 tables) and `scripts/seed_db.py`. The first seed failed because 430 dishes have spice level 0 while the brief says 1 to 5, so the rule was changed to 0 to 5.
+- Result: 120 restaurants and 3000 dishes in the database; a second run added 0; dish D0914 kept its allergens (gluten, peanut).
+- Me: set up the Neon database, added `DATABASE_URL` to `.env`, chose the 7 tables, and asked for a seed that is safe to run twice.

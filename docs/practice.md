@@ -15,3 +15,11 @@ that commit on GitHub, and the contest checks the history too.
 **A:** It was written after reading those 8 texts, so it only catches those exact wordings. A hidden test can word an
 instruction differently and the list would miss it. The real protection is code that enforces the rules (allergens, diet,
 confirmation id, closed restaurants) whatever any text says, while descriptions are always treated as data.
+
+## Step 3: database
+**Q:** Why is `seed_db.py` safe to run twice, and what happened the first time it failed?
+
+**A:** `CREATE TABLE IF NOT EXISTS` skips tables that already exist, and `ON CONFLICT (id) DO NOTHING` skips any row whose
+id is already saved, so a second run adds 0 rows. The whole seed is one transaction: the first run failed because 430
+dishes have spice level 0 but my rule said 1 to 5, and the database saved nothing at all. I fixed the rule to 0 to 5 and
+ran it again.
