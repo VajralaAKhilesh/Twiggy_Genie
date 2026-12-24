@@ -23,3 +23,10 @@ confirmation id, closed restaurants) whatever any text says, while descriptions 
 id is already saved, so a second run adds 0 rows. The whole seed is one transaction: the first run failed because 430
 dishes have spice level 0 but my rule said 1 to 5, and the database saved nothing at all. I fixed the rule to 0 to 5 and
 ran it again.
+
+## Step 4: safety rules and ETA
+**Q:** A user says they're allergic to "fish". What does `check_allergens` do, and why?
+
+**A:** It blocks every dish and says it can't check for "fish". The dataset only tracks 7 allergens and has no "fish",
+and even "Fish Fry" lists no allergens, so we have no way to know which dishes are safe. Ignoring the allergen would
+be the dangerous choice; blocking with a clear reason is the safe one.
