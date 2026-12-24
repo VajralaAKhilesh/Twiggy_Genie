@@ -1,0 +1,192 @@
+# The web server: every URL of the app, built with FastAPI.
+# Start it from the project folder (with the venv on):  uvicorn app.main:app --reload
+# Then open http://127.0.0.1:8000/docs to try every URL in the browser.
+#
+# This file only handles the web part: reading requests and sending replies.
+# The real work happens in app/auth.py (accounts, tokens) and app/commerce.py (search, cart, orders).
+
+from fastapi import Depends, FastAPI, Query
+from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel
+
+from app import auth, commerce
+
+app = FastAPI(title="Twiggy", description="Food ordering with Genie. Log in, then click Authorize and paste your token.")
+
+
+# ---------- Errors: turn our refusals into replies with the right status code ----------
+# When a URL's function raises one of these, FastAPI calls the matching function below,
+# and the user gets {"detail": "the reason"}.
+
+@app.exception_handler(auth.AuthError)
+def auth_error(request, error):
+    # 401 = "who are you?": no valid login or token
+    return JSONResponse(status_code=401, content={"detail": str(error)}, headers={"WWW-Authenticate": "Bearer"})
+
+
+@app.exception_handler(auth.ProfileError)
+def profile_error(request, error):
+    # 400 = "something in your request can't be accepted"
+    return JSONResponse(status_code=400, content={"detail": str(error)})
+
+
+@app.exception_handler(commerce.CommerceError)
+def commerce_error(request, error):
+    return JSONResponse(status_code=400, content={"detail": str(error)})
+
+
+# ---------- Who is calling? ----------
+
+bearer = HTTPBearer(auto_error=False)   # reads the "Authorization: Bearer <token>" header, if there is one
+
+
+def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    """Runs before every URL that has `user: dict = Depends(current_user)`.
+    It turns the token into the user, or stops the request with 401."""
+    token = credentials.credentials if credentials else None
+    return auth.user_from_token(token)
+
+
+# ---------- Request bodies: the JSON each URL expects ----------
+# FastAPI checks every request against these. A missing field or a wrong type gets an automatic 422 reply.
+
+class ProfileBody(BaseModel):
+    name: str | None = None
+    address: str | None = None
+    city: str
+    diet: str                       # veg, jain, eggetarian or nonveg
+    allergens: list[str] = []
+    default_budget: int | None = None
+
+
+class SignupBody(BaseModel):
+    email: str
+    password: str
+    profile: ProfileBody
+
+
+class LoginBody(BaseModel):
+    email: str
+    password: str
+
+
+class EvalTokenBody(BaseModel):     # exactly the brief's contract
+    diet: str
+    allergens: list[str] = []
+    city: str
+    budget: int | None = None
+
+
+class AddToCartBody(BaseModel):
+    dish_id: str
+    quantity: int = 1
+
+
+class QuantityBody(BaseModel):
+    quantity: int                   # 0 removes the dish
+
+
+class PlaceOrderBody(BaseModel):
+    confirmation_id: str | None = None   # optional here, so a missing id gets our own clear message
+    confirm_again: bool = False
+
+
+# ---------- Open to everyone ----------
+
+@app.get("/health")
+def health():
+    """For checking that the app is up."""
+    return {"status": "ok"}
+
+
+@app.post("/api/signup")
+def signup(body: SignupBody):
+    user, token = auth.signup(body.email, body.password, body.profile.model_dump())
+    return {"token": token, "user": auth.public_profile(user)}
+
+
+@app.post("/api/login")
+def login(body: LoginBody):
+    user, token = auth.login(body.email, body.password)
+    return {"token": token, "user": auth.public_profile(user)}
+
+
+@app.post("/api/eval/token")
+def eval_token(body: EvalTokenBody):
+    """For the judges' automated tests: a fresh user with this profile. Returns only {"token": "..."}."""
+    token = auth.create_eval_token(body.diet, body.allergens, body.city, body.budget)
+    return {"token": token}
+
+
+# ---------- Need a valid token: each one only ever sees the caller's own data ----------
+
+@app.get("/api/profile")
+def get_profile(user: dict = Depends(current_user)):
+    return auth.public_profile(user)
+
+
+@app.put("/api/profile")
+def put_profile(body: ProfileBody, user: dict = Depends(current_user)):
+    updated = auth.update_profile(user, body.model_dump())
+    return auth.public_profile(updated)
+
+
+@app.get("/api/search")
+def search(
+    text: str | None = None,
+    cuisine: str | None = None,
+    veg_only: bool = False,
+    max_price: int | None = None,
+    min_rating: float | None = None,
+    max_eta: int | None = None,
+    min_spice: int | None = None,
+    max_spice: int | None = None,
+    city: str | None = None,
+    limit: int = Query(10, ge=1, le=20),   # ge/le: at least 1, at most 20
+    user: dict = Depends(current_user),
+):
+    return commerce.search_restaurants(
+        user, text=text, cuisine=cuisine, veg_only=veg_only, max_price=max_price, min_rating=min_rating,
+        max_eta=max_eta, min_spice=min_spice, max_spice=max_spice, city=city, limit=limit,
+    )
+
+
+@app.get("/api/restaurants/{restaurant_id}/menu")
+def menu(restaurant_id: str, user: dict = Depends(current_user)):
+    return commerce.get_menu(user, restaurant_id)
+
+
+@app.get("/api/cart")
+def cart(user: dict = Depends(current_user)):
+    return commerce.view_cart(user)
+
+
+@app.post("/api/cart/items")
+def add_item(body: AddToCartBody, user: dict = Depends(current_user)):
+    return commerce.add_to_cart(user, body.dish_id, body.quantity)
+
+
+@app.put("/api/cart/items/{dish_id}")
+def update_item(dish_id: str, body: QuantityBody, user: dict = Depends(current_user)):
+    return commerce.update_cart_item(user, dish_id, body.quantity)
+
+
+@app.post("/api/orders/preview")
+def preview(user: dict = Depends(current_user)):
+    return commerce.preview_order(user)
+
+
+@app.post("/api/orders")
+def place(body: PlaceOrderBody, user: dict = Depends(current_user)):
+    return commerce.place_order(user, body.confirmation_id, body.confirm_again)
+
+
+@app.get("/api/orders/{order_id}")
+def track(order_id: int, user: dict = Depends(current_user)):
+    return commerce.track_order(user, order_id)
+
+
+@app.post("/api/orders/{order_id}/cancel")
+def cancel(order_id: int, user: dict = Depends(current_user)):
+    return commerce.cancel_order(user, order_id)

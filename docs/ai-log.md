@@ -39,3 +39,8 @@ AI tools: Claude chat for planning; Claude Code (Claude Opus 5.5) in VS Code for
 - AI: changed `add_to_cart` and `preview_order` to allow a dish from another city with a "delivery will take very long" warning instead of blocking it, and added 2 tests.
 - AI: added `psycopg-pool` so database connections are reused. One call went from about 0.7 s to 0.3 s, and the full test run from 3 min 23 s to 1 min 52 s. All 97 tests pass.
 - Me: decided not to block other-city dishes, because the judges' tests may use any dish for any user, and approved the new library.
+
+## 2026-12-25: Step 6, FastAPI, login and tokens
+- AI: wrote `app/auth.py` (scrypt password hashes, random tokens stored only as SHA-256 hashes in a new `tokens` table, eval tokens valid until 1 March 2027) and `app/main.py` (FastAPI with sign up, log in, profile, `/api/eval/token`, `/health`, and token-protected URLs for every commerce function).
+- AI: installed fastapi, uvicorn and httpx2 (pinned), and wrote 28 API tests: wrong password, missing, fake and expired tokens, one user trying another user's cart and orders, and the eval token with all 4 diets. All 125 tests pass, and breaking two login checks on purpose made the matching tests fail.
+- Me: specified the URLs, scrypt for passwords, hashed tokens, the same error for a wrong email or password, and eval tokens that stay valid after 31 January 2027.

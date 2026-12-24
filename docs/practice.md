@@ -39,3 +39,12 @@ run. The code only places an order for an id that belongs to this user, is unuse
 fingerprint is a code made from the cart's dish ids, quantities and prices at preview time. If anything is added or
 changed after the preview, the code no longer matches and the order is refused. So the user only ever pays for exactly
 what they saw and said yes to.
+
+## Step 6: FastAPI, login and tokens
+**Q:** The tokens table stores only a hash of each token. Why, and why do passwords get the slow scrypt hash while
+tokens get the fast SHA-256?
+
+**A:** If someone ever reads the database, a hash is useless to them: they can't turn it back into the token, and the
+server only accepts the real token. Passwords are often short and guessable, so they need a slow hash with a random
+salt, which makes trying millions of guesses too slow. Tokens are 43 random characters, so they can't be guessed at
+all, and a fast hash is enough; that also keeps every request quick, because each one checks a token.

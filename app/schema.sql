@@ -95,3 +95,12 @@ CREATE TABLE IF NOT EXISTS order_items (
 -- When place_order first asked the user to say yes a second time (big or over-budget order).
 -- A call with confirm_again=true only works after this has been set.
 ALTER TABLE confirmations ADD COLUMN IF NOT EXISTS asked_again_at TIMESTAMPTZ;
+
+-- Added in Step 6. One row per login token. Only a hash of the token is stored, never the token itself,
+-- so someone who reads this table still can't use any token.
+CREATE TABLE IF NOT EXISTS tokens (
+    token_hash  TEXT PRIMARY KEY,               -- SHA-256 of the token
+    user_id     INTEGER NOT NULL REFERENCES users (id),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at  TIMESTAMPTZ NOT NULL
+);
