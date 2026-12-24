@@ -28,8 +28,8 @@ Contest build: India AI Open, Round 2, AI Engineer (Build level).
   When one is needed, reuse the restaurant: page = dining area, backend = kitchen, API = order window,
   database = record book, Genie = our waiter, MCP = the standard counter any AI can order at.
 - Do not use a new technical word without explaining it. Introduce at most two or three per message.
-- Teach-back gate: at the end of each step ask me ONE question about it. If my answer is wrong or vague,
-  explain it another way. Do not start the next step until I can explain this one in my own words.
+- Practice questions: don't stop to ask me questions. At the end of each step, add ONE question about it,
+  with a short answer, to docs/practice.md, and keep going.
 - I use Windows, VS Code and PowerShell, so give me PowerShell commands.
 - Do ONE roadmap step at a time. Never build ahead or generate the whole project.
 - For each step: explain what and why, show the code, explain it line by line, then wait for my output.
