@@ -23,30 +23,7 @@ NONVEG_DISH = "D0903"    # Chicken Kathi Roll, R037: nonveg
 PEANUT_DISH = "D0914"    # Vada Pav (Regular), R037: veg, gluten + peanut
 
 
-# ---------- Helpers ----------
-
-def delete_users(user_ids):
-    """Delete test users and everything they own, children first (tokens, orders... point to users)."""
-    if not user_ids:
-        return
-    with get_connection() as connection:
-        connection.execute("DELETE FROM tokens WHERE user_id = ANY(%s)", (user_ids,))
-        connection.execute(
-            "DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE user_id = ANY(%s))", (user_ids,)
-        )
-        connection.execute("DELETE FROM orders WHERE user_id = ANY(%s)", (user_ids,))
-        connection.execute("DELETE FROM confirmations WHERE user_id = ANY(%s)", (user_ids,))
-        connection.execute("DELETE FROM cart_items WHERE user_id = ANY(%s)", (user_ids,))
-        connection.execute("DELETE FROM users WHERE id = ANY(%s)", (user_ids,))
-
-
-@pytest.fixture
-def created_users():
-    """A list the test fills with the ids of users it creates. After the test, they are all deleted."""
-    user_ids = []
-    yield user_ids
-    delete_users(user_ids)
-
+# ---------- Helpers (the created_users fixture comes from tests/conftest.py) ----------
 
 def user_id_for(token):
     with get_connection() as connection:

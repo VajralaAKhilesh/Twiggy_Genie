@@ -5,14 +5,30 @@
 # This file only handles the web part: reading requests and sending replies.
 # The real work happens in app/auth.py (accounts, tokens) and app/commerce.py (search, cart, orders).
 
+from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI, Query
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 from app import auth, commerce
+from app.mcp_server import mcp, mcp_app
 
-app = FastAPI(title="Twiggy", description="Food ordering with Genie. Log in, then click Authorize and paste your token.")
+
+@asynccontextmanager
+async def lifespan(app):
+    """Runs once: the code before `yield` when the server starts, the code after it when the server stops.
+    The MCP part has its own background worker, which must be running before /mcp can answer."""
+    async with mcp.session_manager.run():
+        yield
+
+
+app = FastAPI(
+    title="Twiggy",
+    description="Food ordering with Genie. Log in, then click Authorize and paste your token. MCP endpoint: /mcp",
+    lifespan=lifespan,
+)
 
 
 # ---------- Errors: turn our refusals into replies with the right status code ----------
@@ -190,3 +206,9 @@ def track(order_id: int, user: dict = Depends(current_user)):
 @app.post("/api/orders/{order_id}/cancel")
 def cancel(order_id: int, user: dict = Depends(current_user)):
     return commerce.cancel_order(user, order_id)
+
+
+# ---------- MCP: keep this LAST ----------
+# A mount at "/" receives every request that no route above matched, so it must come after all of them.
+# Inside it, the MCP app answers exactly /mcp. Mounting at "/" (not "/mcp") is what avoids a redirect to /mcp/.
+app.mount("/", mcp_app)

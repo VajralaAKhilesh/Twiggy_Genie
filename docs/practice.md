@@ -48,3 +48,13 @@ tokens get the fast SHA-256?
 server only accepts the real token. Passwords are often short and guessable, so they need a slow hash with a random
 salt, which makes trying millions of guesses too slow. Tokens are 43 random characters, so they can't be guessed at
 all, and a fast hash is enough; that also keeps every request quick, because each one checks a token.
+
+## Step 7: MCP server
+**Q:** A judge's test skips Genie, connects straight to `/mcp` with a token for a user allergic to peanut, and calls
+`add_to_cart` with D0914. What happens, step by step?
+
+**A:** The SDK passes the bearer token to `TokenChecker`, which calls `user_from_token` and attaches that user to the
+request (a missing or bad token would get 401 right there). The `add_to_cart` tool calls `commerce.add_to_cart` for
+that user, which runs `check_allergens`, finds peanut and raises `CommerceError`. The tool turns it into a `ToolError`,
+so the client gets a tool error saying the dish contains peanut, and nothing is saved. No LLM or prompt is involved,
+which is why the rule has to live in the code.

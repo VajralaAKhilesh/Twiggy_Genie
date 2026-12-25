@@ -51,25 +51,10 @@ def run_sql(sql, values):
         connection.execute(sql, values)
 
 
-def delete_users(user_ids):
-    """Delete test users and everything they created, children first (orders point to users, and so on)."""
-    if not user_ids:
-        return
-    with get_connection() as connection:
-        connection.execute(
-            "DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE user_id = ANY(%s))", (user_ids,)
-        )
-        connection.execute("DELETE FROM orders WHERE user_id = ANY(%s)", (user_ids,))
-        connection.execute("DELETE FROM confirmations WHERE user_id = ANY(%s)", (user_ids,))
-        connection.execute("DELETE FROM cart_items WHERE user_id = ANY(%s)", (user_ids,))
-        connection.execute("DELETE FROM users WHERE id = ANY(%s)", (user_ids,))
-
-
 @pytest.fixture
-def new_user():
+def new_user(created_users):
     """Gives a test a function that creates a temporary user.
-    Code before `yield` runs before the test; code after it runs after the test, even if the test failed."""
-    created_ids = []
+    created_users (from tests/conftest.py) deletes them all after the test, even if it failed."""
 
     def create(diet="nonveg", allergens=None, city="Bengaluru", budget=None, address="1 Test Street"):
         with get_connection() as connection:
@@ -79,11 +64,10 @@ def new_user():
                    RETURNING *""",
                 (city, address, diet, allergens or [], budget),
             ).fetchone()
-        created_ids.append(user["id"])
+        created_users.append(user["id"])
         return user
 
-    yield create
-    delete_users(created_ids)
+    return create
 
 
 def set_allergens(user, allergens):
