@@ -104,3 +104,16 @@ CREATE TABLE IF NOT EXISTS tokens (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     expires_at  TIMESTAMPTZ NOT NULL
 );
+
+-- Added in Step 9. Genie's chat history: one row per message.
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id          BIGSERIAL PRIMARY KEY,          -- BIGSERIAL: like SERIAL, but room for billions of rows
+    user_id     INTEGER NOT NULL REFERENCES users (id),
+    role        TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content     TEXT NOT NULL,
+    meta        JSONB NOT NULL DEFAULT '{}',    -- facts our code must remember exactly, like the preview's confirmation id
+    cleared     BOOLEAN NOT NULL DEFAULT false, -- hidden by "new chat", but still counted for the hourly limit
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- An index lets the database jump straight to one user's messages instead of reading every row.
+CREATE INDEX IF NOT EXISTS chat_messages_by_user ON chat_messages (user_id, id);

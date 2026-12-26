@@ -1,20 +1,15 @@
 # Tests for the MCP server (app/mcp_server.py), through a real MCP client over real HTTP.
-# The whole app runs on a free local port in the background, the same way uvicorn runs it.
+# The whole app runs on a free local port in the background (the server_url fixture in conftest.py).
 # Run them from the project folder:  python -m pytest
 
-import socket
-import threading
-import time
 from contextlib import asynccontextmanager
 
 import httpx2
 import pytest
-import uvicorn
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 from app import auth
-from app.main import app
 
 TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "update_cart_item", "view_cart",
          "preview_order", "place_order", "track_order", "cancel_order"}
@@ -25,29 +20,10 @@ PEANUT_DISH = "D0914"    # Vada Pav (Regular), R037: veg, gluten + peanut
 
 # ---------- Setup ----------
 
-@pytest.fixture(scope="module")
-def mcp_url():
-    """Start the whole app on a free local port once for this file, and stop it after the last test."""
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))           # port 0: the computer picks a free port
-        port = probe.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)   # runs the server next to the tests
-    thread.start()
-    for _ in range(200):                       # wait up to 10 seconds for it to start
-        if server.started:
-            break
-        time.sleep(0.05)
-    assert server.started, "the test server didn't start"
-    yield f"http://127.0.0.1:{port}/mcp"
-    server.should_exit = True
-    thread.join(timeout=10)
-
-
 @pytest.fixture
-def anyio_backend():
-    """Async tests (marked anyio) run on Python's standard asyncio."""
-    return "asyncio"
+def mcp_url(server_url):
+    """The MCP address of the test server."""
+    return f"{server_url}/mcp"
 
 
 def new_token(created_users, diet="nonveg", allergens=None, budget=None):

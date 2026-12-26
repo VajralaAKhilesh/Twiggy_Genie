@@ -8,3 +8,4 @@ httpx2==2.18.2
 mcp==2.4.1
 pydantic==2.14.4
 anyio==4.16.0
+openai==3.76.1

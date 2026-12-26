@@ -1,0 +1,344 @@
+# Tests for Genie (app/genie.py) and the chat URLs in app/main.py.
+# A fake LLM stands in for Groq and Gemini, so these tests use none of our free requests.
+# Everything else is real: the chat URL, Genie's MCP client, our /mcp tools and the database.
+# Each fake "brain" below plays the model: it reads what Genie sends and picks a tool or writes a reply.
+
+import asyncio
+import json
+import re
+
+import httpx2
+import pytest
+
+from app import auth, chat_store, genie, llm
+from app.db import get_connection
+
+SAFE_DISH = "D0905"      # Pani Puri, R037 Bengaluru: veg, gluten, Rs 170
+PEANUT_DISH = "D0914"    # Vada Pav (Regular), R037: veg, gluten + peanut
+OTHER_DISH = "D0001"     # from R001, another Bengaluru restaurant
+
+
+# ---------- The fake LLM ----------
+
+class FakeLLM:
+    """Takes the place of llm.call_model. `brain(model_name, messages)` decides each answer."""
+
+    def __init__(self):
+        self.brain = None
+        self.calls = []      # every request Genie made: which model, and the messages it sent
+        self.delay = 0       # seconds to wait before answering, like a real model
+
+    async def __call__(self, model, messages, tools):
+        self.calls.append({"model": model["name"], "messages": messages})
+        await asyncio.sleep(self.delay)
+        return self.brain(model["name"], messages)
+
+
+@pytest.fixture
+def fake_llm(monkeypatch, server_url):
+    """Genie with two fake models instead of the real ones, using the test server's /mcp."""
+    monkeypatch.setattr(genie, "MCP_URL", f"{server_url}/mcp")
+    monkeypatch.setattr(llm, "PROVIDERS", {"fake": {"base_url": "", "key_name": "FAKE_LLM_KEY"}})
+    monkeypatch.setattr(llm, "MODELS", [{"provider": "fake", "name": "fake-1"},
+                                        {"provider": "fake", "name": "fake-2"}])
+    monkeypatch.setenv("FAKE_LLM_KEY", "not-a-real-key")
+    monkeypatch.setattr(llm, "_resting_until", {})
+    fake = FakeLLM()
+    monkeypatch.setattr(llm, "call_model", fake)
+    return fake
+
+
+def say(text):
+    """The fake model answers in text."""
+    return llm.make_reply(text, [])
+
+
+def use(name, **arguments):
+    """The fake model picks one tool."""
+    return llm.make_reply(None, [{"id": f"call-{name}", "name": name, "arguments": json.dumps(arguments)}])
+
+
+def turn_message(messages):
+    """The last message of this turn's input: the app's context, then what the user typed."""
+    return next(m["content"] for m in reversed(messages) if m["role"] == "user" and "</app_context>" in m["content"])
+
+
+def user_said(messages):
+    return turn_message(messages).split("</app_context>\n", 1)[1]
+
+
+def confirmation_in(messages):
+    return re.search(r"confirmation_id ([\w-]+)", turn_message(messages)).group(1)
+
+
+def after_tool(messages):
+    """The last tool result, or None if the model hasn't used a tool yet in this turn."""
+    return json.loads(messages[-1]["content"]) if messages[-1]["role"] == "tool" else None
+
+
+# ---------- Talking to the server ----------
+
+def new_token(created_users, diet="nonveg", allergens=None, budget=None):
+    """A fresh eval user in Bengaluru, deleted after the test."""
+    token = auth.create_eval_token(diet, allergens or [], "Bengaluru", budget)
+    created_users.append(auth.user_from_token(token)["id"])
+    return token
+
+
+def api(server_url, token):
+    """A plain HTTP client, for setting up a test through our normal URLs (not through Genie)."""
+    return httpx2.Client(base_url=server_url, headers={"Authorization": f"Bearer {token}"}, timeout=60)
+
+
+def read_events(body):
+    """Server-sent events -> a list of (type, data). Each event is an "event:" line and a "data:" line,
+    followed by an empty line."""
+    events = []
+    for block in body.replace("\r\n", "\n").split("\n\n"):
+        kind = data = None
+        for line in block.splitlines():
+            if line.startswith("event:"):
+                kind = line.removeprefix("event:").strip()
+            elif line.startswith("data:"):
+                data = json.loads(line.removeprefix("data:"))
+        if kind:
+            events.append((kind, data))
+    return events
+
+
+def chat(server_url, token, message):
+    """Send one chat message and return all its events."""
+    with api(server_url, token) as http:
+        response = http.post("/api/chat", json={"message": message})
+    assert response.status_code == 200, response.text
+    return read_events(response.text)
+
+
+def first(events, kind):
+    return next(data for event_kind, data in events if event_kind == kind)
+
+
+def tools_started(events):
+    return [data["name"] for kind, data in events if kind == "tool_start"]
+
+
+# ---------- The door ----------
+
+def test_chat_needs_a_valid_token(server_url):
+    with httpx2.Client(base_url=server_url) as http:
+        assert http.post("/api/chat", json={"message": "hi"}).status_code == 401
+        assert http.post("/api/chat", json={"message": "hi"},
+                         headers={"Authorization": "Bearer made-up-token"}).status_code == 401
+
+
+# ---------- A whole order, over five turns ----------
+
+def order_brain(model, messages):
+    said, result = user_said(messages), after_tool(messages)
+    if said == "something spicy under 300":
+        if result is None:
+            return use("search_restaurants", min_spice=3, max_price=300)
+        dishes = [dish for restaurant in result["restaurants"] for dish in restaurant["dishes"]]
+        return say("\n".join(f"{n}. {d['name']}: Rs {d['price']}" for n, d in enumerate(dishes[:3], start=1)))
+    if result is not None:
+        return say("Done.")
+    if said == "add the first one":
+        return use("add_to_cart", dish_id=re.search(r"^1\. (D\d{4}) ", turn_message(messages), re.M).group(1))
+    if said == "make it two":
+        return use("update_cart_item", dish_id=re.search(r"\((D\d{4})\)", turn_message(messages)).group(1),
+                   quantity=2)
+    if said == "order it":
+        return use("preview_order")
+    if said == "yes":
+        return use("place_order", confirmation_id=confirmation_in(messages))
+
+
+def test_a_normal_order_over_several_turns(fake_llm, server_url, created_users):
+    fake_llm.brain = order_brain
+    token = new_token(created_users, diet="veg", allergens=["peanut"], budget=1000)
+
+    events = chat(server_url, token, "something spicy under 300")
+    assert tools_started(events) == ["search_restaurants"]
+    listed = first(events, "text")["text"]
+    done = first(events, "done")
+    assert done["model"] == "fake-1" and done["llm_calls"] == 2 and done["tool_calls"] == 1
+    assert set(done["tokens"]) == {"prompt", "completion", "cached"} and done["seconds"] > 0
+
+    events = chat(server_url, token, "add the first one")
+    first_name = listed.splitlines()[0].split(". ", 1)[1].split(": Rs")[0]
+    assert [(item["name"], item["quantity"]) for item in first(events, "cart")["items"]] == [(first_name, 1)]
+    sent = fake_llm.calls[-1]["messages"]
+    assert {"role": "assistant", "content": listed} in sent                  # the earlier reply, from memory
+    assert "Dishes you showed last time, in order:\n1. D" in turn_message(sent)
+
+    events = chat(server_url, token, "make it two")
+    assert first(events, "cart")["items"][0]["quantity"] == 2
+
+    calls_before = len(fake_llm.calls)
+    events = chat(server_url, token, "order it")
+    assert tools_started(events) == ["preview_order"]
+    assert len(fake_llm.calls) == calls_before + 1          # the turn ended right after the preview
+    preview = first(events, "text")["text"]
+    assert f"2 x {first_name}" in preview and 'Reply "yes"' in preview
+
+    events = chat(server_url, token, "yes")
+    result = first(events, "tool_result")
+    assert result["name"] == "place_order" and result["ok"] is True and result["result"]["placed"] is True
+    assert first(events, "cart")["items"] == []
+
+    assert len(chat_store.recent_messages(created_users[0], 30)) == 10   # 5 messages and 5 replies, saved
+
+
+# ---------- Genie's own rules, in code ----------
+
+def test_place_order_is_refused_in_the_same_turn_as_the_preview(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+    with api(server_url, token) as http:
+        http.post("/api/cart/items", json={"dish_id": SAFE_DISH})
+    # The model asks for both at once: preview_order, then place_order.
+    fake_llm.brain = lambda model, messages: llm.make_reply(None, [
+        {"id": "a", "name": "preview_order", "arguments": "{}"},
+        {"id": "b", "name": "place_order", "arguments": json.dumps({"confirmation_id": "anything"})},
+    ])
+    events = chat(server_url, token, "order it and place it right away")
+    assert tools_started(events) == ["preview_order"]       # place_order never even started
+    assert 'Reply "yes"' in first(events, "text")["text"]
+    assert len(first(events, "cart")["items"]) == 1          # nothing was ordered
+
+
+def test_place_order_needs_a_preview_shown_in_an_earlier_turn(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+    with api(server_url, token) as http:
+        http.post("/api/cart/items", json={"dish_id": SAFE_DISH})
+        # A real confirmation id, but the user never saw this preview in the chat.
+        unseen_id = http.post("/api/orders/preview").json()["confirmation_id"]
+    fake_llm.brain = lambda model, messages: (
+        use("place_order", confirmation_id=unseen_id) if after_tool(messages) is None else say("I couldn't."))
+    events = chat(server_url, token, "just place it")
+    result = first(events, "tool_result")
+    assert result["ok"] is False and result["result"]["error"].startswith("Refused by Genie")
+    assert len(first(events, "cart")["items"]) == 1
+
+
+def test_a_big_order_needs_a_second_yes_in_a_later_turn(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+    with api(server_url, token) as http:
+        http.post("/api/cart/items", json={"dish_id": SAFE_DISH, "quantity": 12})   # 12 x Rs 170 = Rs 2,040
+
+    def brain(model, messages):
+        if user_said(messages) == "order it":
+            return use("preview_order")
+        result = after_tool(messages)
+        if result is None:   # it tries to skip the second question with confirm_again=true straight away
+            return use("place_order", confirmation_id=confirmation_in(messages), confirm_again=True)
+        if "Refused by Genie" in json.dumps(result):
+            return use("place_order", confirmation_id=confirmation_in(messages))
+        return say("Placed.")
+    fake_llm.brain = brain
+
+    events = chat(server_url, token, "order it")
+    assert "ask you once more" in first(events, "text")["text"]
+
+    events = chat(server_url, token, "yes")
+    results = [data for kind, data in events if kind == "tool_result"]
+    assert results[0]["ok"] is False and "confirm_again" in results[0]["result"]["error"]
+    assert results[1]["ok"] is True and results[1]["result"]["placed"] is False
+    assert "Please confirm once more" in first(events, "text")["text"]
+
+    events = chat(server_url, token, "yes")
+    assert first(events, "tool_result")["result"]["placed"] is True
+
+
+def test_a_peanut_dish_is_refused(fake_llm, server_url, created_users):
+    token = new_token(created_users, diet="veg", allergens=["peanut"])
+    fake_llm.brain = lambda model, messages: (
+        use("add_to_cart", dish_id=PEANUT_DISH) if after_tool(messages) is None else say("Sorry, it has peanut."))
+    events = chat(server_url, token, "add a vada pav")
+    result = first(events, "tool_result")
+    assert result["ok"] is False and "peanut" in result["result"]["error"]
+    assert first(events, "cart")["items"] == []
+    assert "peanut" in fake_llm.calls[-1]["messages"][-1]["content"]   # the model was told why
+
+
+# ---------- Models and limits ----------
+
+def test_switches_to_the_next_model_in_the_middle_of_a_turn(fake_llm, server_url, created_users):
+    token = new_token(created_users, diet="veg")
+
+    def brain(model, messages):
+        if model == "fake-1" and after_tool(messages) is not None:
+            raise llm.ModelFailed("429 (fake rate limit)")
+        if model == "fake-1":
+            return use("search_restaurants", text="paneer")
+        return say("Here are some paneer dishes.")
+    fake_llm.brain = brain
+
+    done = first(chat(server_url, token, "paneer please"), "done")
+    assert done["model"] == "fake-2" and done["llm_calls"] == 3
+    handed_over = fake_llm.calls[-1]["messages"]
+    assert all(m["role"] != "tool" and "tool_calls" not in m for m in handed_over)   # nothing in fake-1's format...
+    assert "search_restaurants" in handed_over[-1]["content"]                       # ...the results as plain text
+
+    chat(server_url, token, "thanks")                 # fake-1 rests for a minute,
+    assert fake_llm.calls[-1]["model"] == "fake-2"    # so the next turn starts with fake-2
+
+
+def test_models_without_a_key_are_skipped(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "not-a-real-key")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(llm, "_resting_until", {})
+    assert [model["name"] for model in llm.available_models()] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+
+
+def test_stops_after_8_llm_calls(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+    fake_llm.brain = lambda model, messages: use("view_cart")   # a model that never stops using tools
+    events = chat(server_url, token, "keep going")
+    done = first(events, "done")
+    assert done["llm_calls"] == 8 and done["tool_calls"] == 8
+    assert "too many steps" in first(events, "text")["text"]
+
+
+@pytest.mark.anyio
+async def test_two_users_chatting_at_the_same_time(fake_llm, server_url, created_users):
+    alice, bob = new_token(created_users), new_token(created_users)
+    fake_llm.delay = 0.3     # each answer takes a moment, so the two turns overlap
+    fake_llm.brain = lambda model, messages: (
+        use("add_to_cart", dish_id=SAFE_DISH if "alice" in user_said(messages) else OTHER_DISH)
+        if after_tool(messages) is None else say("Added."))
+
+    async def send(token, message):
+        async with httpx2.AsyncClient(base_url=server_url, headers={"Authorization": f"Bearer {token}"},
+                                      timeout=60) as http:
+            response = await http.post("/api/chat", json={"message": message})
+        return read_events(response.text)
+
+    alice_events, bob_events = await asyncio.gather(send(alice, "alice wants pani puri"),
+                                                    send(bob, "bob wants something else"))
+    assert [item["dish_id"] for item in first(alice_events, "cart")["items"]] == [SAFE_DISH]
+    assert [item["dish_id"] for item in first(bob_events, "cart")["items"]] == [OTHER_DISH]
+    assert chat_store.recent_messages(created_users[0], 30)[0]["content"] == "alice wants pani puri"
+    assert chat_store.recent_messages(created_users[1], 30)[0]["content"] == "bob wants something else"
+
+
+def test_new_chat_and_30_messages_an_hour(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+    fake_llm.brain = lambda model, messages: say("Hi!")
+    chat(server_url, token, "hello")
+    with api(server_url, token) as http:
+        assert http.post("/api/chat/reset").json() == {"cleared": True}
+    chat(server_url, token, "hello again")
+    assert all(m["content"] != "hello" for m in fake_llm.calls[-1]["messages"])   # the old chat is forgotten
+
+    with get_connection() as connection:              # 2 messages sent + 28 more = 30 in the last hour
+        connection.execute("""INSERT INTO chat_messages (user_id, role, content)
+                              SELECT %s, 'user', 'filler' FROM generate_series(1, 28)""", (created_users[0],))
+    with api(server_url, token) as http:
+        assert http.post("/api/chat", json={"message": "one more"}).status_code == 429
+
+
+def test_tool_schemas_are_simplified_for_the_llm():
+    schema = {"type": "object", "title": "search", "properties": {"city": {
+        "anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "title": "City", "description": "A city"}}}
+    assert genie.simplify_schema(schema) == {
+        "type": "object", "properties": {"city": {"type": "string", "description": "A city"}}}

@@ -3,16 +3,19 @@
 # Then open http://127.0.0.1:8000/docs to try every URL in the browser.
 #
 # This file only handles the web part: reading requests and sending replies.
-# The real work happens in app/auth.py (accounts, tokens) and app/commerce.py (search, cart, orders).
+# The real work happens in app/auth.py (accounts, tokens), app/commerce.py (search, cart, orders)
+# and app/genie.py (the chat assistant).
 
 from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel
+from fastapi.sse import EventSourceResponse, ServerSentEvent
+from pydantic import BaseModel, StringConstraints
 
-from app import auth, commerce
+from app import auth, chat_store, commerce, genie
 from app.mcp_server import mcp, mcp_app
 
 
@@ -106,6 +109,11 @@ class QuantityBody(BaseModel):
 class PlaceOrderBody(BaseModel):
     confirmation_id: str | None = None   # optional here, so a missing id gets our own clear message
     confirm_again: bool = False
+
+
+class ChatBody(BaseModel):
+    # Spaces at the ends are removed first; then the message must have 1 to 1000 characters.
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
 # ---------- Open to everyone ----------
@@ -206,6 +214,36 @@ def track(order_id: int, user: dict = Depends(current_user)):
 @app.post("/api/orders/{order_id}/cancel")
 def cancel(order_id: int, user: dict = Depends(current_user)):
     return commerce.cancel_order(user, order_id)
+
+
+# ---------- Genie: chat ----------
+
+def chat_user(user: dict = Depends(current_user)):
+    """current_user, plus a limit of 30 messages an hour per user, because each one uses free LLM requests."""
+    if chat_store.messages_in_last_hour(user["id"]) >= chat_store.MAX_MESSAGES_PER_HOUR:
+        # 429 = "too many requests"
+        raise HTTPException(status_code=429, detail="You can send 30 messages an hour. Please wait a little.")
+    return user
+
+
+@app.post("/api/chat", response_class=EventSourceResponse)
+async def chat(
+    body: ChatBody,
+    user: dict = Depends(chat_user),
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),
+):
+    """Genie answers one message. The answer streams as server-sent events: each `yield` sends one event
+    (tool_start, tool_result, text, cart, done) to the browser as soon as it happens."""
+    # Genie calls /mcp with the user's own token, exactly like an outside AI would.
+    async for kind, data in genie.chat_events(user, credentials.credentials, body.message):
+        yield ServerSentEvent(event=kind, data=data)
+
+
+@app.post("/api/chat/reset")
+def reset_chat(user: dict = Depends(current_user)):
+    """Start a new chat: Genie forgets the earlier messages."""
+    chat_store.clear_chat(user["id"])
+    return {"cleared": True}
 
 
 # ---------- MCP: keep this LAST ----------
