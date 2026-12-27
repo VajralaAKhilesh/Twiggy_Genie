@@ -65,6 +65,35 @@ def _food_words():
 FOOD_WORDS = _food_words()
 
 
+CART_CHANGE = re.compile(r"\b(make (it|that|them|this)|remove|delete|drop|swap|replace|change|increase|decrease|"
+                         r"one more|another|order (it|this|that|them|now)|check ?out|place (it|the order))\b")
+
+
+def changes_cart(message, cart, shown_dishes):
+    """True if the message clearly asks to change the cart: "add ..." after dishes were shown, or
+    "make it two", "remove", "swap", "order it", "checkout" when the cart has something in it.
+    With an empty cart, "make it two" is not clear, so the model may ask a question."""
+    text = message.lower()
+    if shown_dishes and re.search(r"\badd\b", text):
+        return True
+    return bool(cart.get("items")) and bool(CART_CHANGE.search(text))
+
+
+# A reply that says something was done. Checked one sentence at a time; questions and "not" sentences don't count.
+CLAIM = re.compile(r"\b(added|updated|changed|removed|deleted|swapped|replaced|placed|done)\b|✅", re.IGNORECASE)
+NEGATION = re.compile(r"\b(not|no|nothing|never|cannot|unable)\b|n't\b", re.IGNORECASE)
+
+
+def claims_a_change(text):
+    """True if the reply says a cart change or an order was done, like "Added 2 Paneer Tikka" or "Done ✅"."""
+    for sentence in re.findall(r"[^.!?\n]+[.!?]?", text):
+        if sentence.strip().endswith("?") or NEGATION.search(sentence):
+            continue
+        if CLAIM.search(sentence):
+            return True
+    return False
+
+
 def names_food(message):
     """True if the message names a dish, ingredient, cuisine, taste, price, diet, rating or meal."""
     return bool(set(re.findall(r"[a-z]+|₹", message.lower())) & FOOD_WORDS)
@@ -142,7 +171,9 @@ async def run_turn(user, token, message, send):
             cart = (await client.call_tool("view_cart", {})).structured_content
             base = build_messages(user, memory, cart, message)
             allowed = allowed_prices(user, memory, cart, message)
-            text, meta = await agent_loop(client, tools, base, memory, allowed, send, stats, names_food(message))
+            # A clear request (it names food, or clearly changes the cart) must start with a tool, not a question.
+            clear = names_food(message) or changes_cart(message, cart, memory["shown_dishes"])
+            text, meta = await agent_loop(client, tools, base, memory, allowed, send, stats, clear)
         cart = (await client.call_tool("view_cart", {})).structured_content
 
     await send("text", {"text": text})
@@ -157,16 +188,18 @@ async def run_turn(user, token, message, send):
 async def agent_loop(client, tools, base, memory, allowed, send, stats, clear_request=False):
     """Ask the LLM, run the tools it picks, and repeat. Returns (reply text, meta to remember with the reply).
     `allowed` = the prices a reply may mention; prices from this turn's tool results are added as they come.
-    `clear_request`: the message names food, so the first call must use a tool (search), not ask a question."""
+    `clear_request`: the message is clear (names food, or changes the cart), so the first call must use a tool."""
     if not llm.models_with_key():
         return "Genie isn't set up yet: no AI key was found.", {}
     turn = []          # this turn's tool calls and results, in the standard format every model reads
     seen_dishes = []   # dishes that appeared in tool results this turn
     asked_to_fix = False
+    force_tool = False # True right after we asked the model to do with a tool what it only said it did
     meta = {}
 
     while stats["llm_calls"] < MAX_LLM_CALLS:
-        tool_choice = "required" if clear_request and not turn else "auto"
+        tool_choice = "required" if (clear_request and not turn) or force_tool else "auto"
+        force_tool = False
         reply = await ask_llm(base + turn, tools, stats, tool_choice)
         if reply is None:                                # no model could answer
             return BUSY_TEXT, meta
@@ -175,17 +208,25 @@ async def agent_loop(client, tools, base, memory, allowed, send, stats, clear_re
             known = {dish["id"]: dish for dish in memory["shown_dishes"] + seen_dishes}
             text, shown = read_dish_ids(reply["text"], known)
             made_up = sorted(prices_in(text) - allowed)
-            if not made_up:
+            # Says "Added" or "Done", but no cart tool worked in this turn: that would be a false claim.
+            false_claim = not made_up and not meta.get("cart_changed") and claims_a_change(text)
+            if not made_up and not false_claim:
                 if shown:
                     meta["shown_dishes"] = shown
                 return text, meta
-            log.warning("reply had prices no tool returned: %s", made_up)
+            if made_up:
+                log.warning("reply had prices no tool returned: %s", made_up)
+            else:
+                log.warning("reply said something was done, but no cart tool worked")
             if asked_to_fix:                             # second try failed too: our code writes the reply
-                meta["shown_dishes"] = seen_dishes[:5]
-                return found_text(seen_dishes[:5]), meta
+                if made_up:
+                    meta["shown_dishes"] = seen_dishes[:5]
+                    return found_text(seen_dishes[:5]), meta
+                return NOTHING_CHANGED_TEXT, meta
             asked_to_fix = True                          # one chance to fix it
+            force_tool = false_claim                     # "do it with a tool", so the next call must use one
             turn += [{"role": "assistant", "content": reply["text"]},
-                     {"role": "user", "content": fix_request(made_up)}]
+                     {"role": "user", "content": fix_request(made_up) if made_up else do_it_request()}]
             continue
 
         turn.append(reply["assistant_message"])
@@ -549,7 +590,17 @@ def fix_request(made_up):
             "If nothing matches, say so.</app_check>")
 
 
+def do_it_request():
+    return ("<app_check>Your reply was not shown to the user. It says something was done, but no tool did it in "
+            "this turn. If the user asked to add, change, remove or order something, do it now with the right tool "
+            "(add_to_cart, update_cart_item or preview_order). Otherwise answer without saying it was done."
+            "</app_check>")
+
+
 # ---------- Texts our code writes itself ----------
+
+NOTHING_CHANGED_TEXT = ("Sorry, I couldn't do that, so nothing in your cart was changed. Please try again, "
+                        "or use the Add buttons and the + and - buttons in your cart.")
 
 def preview_text(preview):
     lines = [f"Here is your order from {preview['restaurant']['name']}:"]

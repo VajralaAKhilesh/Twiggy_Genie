@@ -162,6 +162,12 @@ limited for a few seconds, and Genie waited and retried. More searches also mean
 
 The gpt-oss-20b model also failed twice with a 400 error from Groq; Genie moved on to the next model each time.
 
+**Found after the second run, on the live link:** a backup model answered "Done ✅" to "add the first one" without
+calling any tool, so the cart stayed empty. The eval didn't catch this: its ordering intents say "order the first
+one", and that worked in both runs. Fixed in code: the Add button now adds the dish directly through the cart URL; a clear cart change ("make it
+two" with a full cart, "add ..." after a list) must start with a tool; and a reply that says something was done when
+no cart tool worked is not shown (see [ARCHITECTURE.md](ARCHITECTURE.md)). The eval was not run a third time.
+
 ## Known limitations
 
 - Genie runs on Groq's free plan, which limits requests and tokens per minute and per day for each model. When

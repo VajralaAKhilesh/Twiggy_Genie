@@ -9,7 +9,6 @@
 "use strict";
 
 const DEMO_PROFILE = { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 };
-const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 const STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 const STAGE_NAMES = {
   PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing",
@@ -275,11 +274,38 @@ function showDishes(turn, dishes) {
     const add = el("button", "primary", "Add");
     add.type = "button";
     add.setAttribute("aria-label", `Add ${dish.name} from ${dish.restaurant}`);
-    add.addEventListener("click", () => sendMessage(`add the ${ORDINALS[index] || "number " + (index + 1)} one`));
+    add.addEventListener("click", () => addDish(dish, turn, add));
     card.append(top, el("span", "muted small", dish.restaurant), meta, add);
     cards.append(card);
   });
   turn.append(cards);
+}
+
+async function addDish(dish, turn, button) {
+  // The Add button adds the dish straight through our cart URL, without the AI, so it can't be skipped.
+  // The server still checks allergens, diet and that the restaurant is open.
+  const line = el("div", "tool-line running");
+  line.append(el("span", "icon", "◌"), el("span", "", `Adding ${dish.name} to your cart`));
+  turn.append(line);
+  button.disabled = true;
+  scrollDown();
+  try {
+    const cart = await api("POST", "/api/cart/items", { dish_id: dish.id });
+    renderCart(cart);
+    dropYesButtons();                       // the cart changed, so an old preview no longer applies
+    line.className = "tool-line ok";
+    line.querySelector(".icon").textContent = "✓";
+    line.lastChild.textContent = `Added ${dish.name} (${rupees(dish.price)}) to your cart`;
+    for (const warning of cart.warnings || []) line.append(el("span", "tool-error", warning));
+  } catch (error) {
+    if (error.status === 401) return handleError(error);
+    line.className = "tool-line failed";
+    line.querySelector(".icon").textContent = "✗";
+    line.append(el("span", "tool-error", error.message));   // the server's reason, e.g. "contains peanut"
+  } finally {
+    button.disabled = false;
+    scrollDown();
+  }
 }
 
 function addYesButton(turn) {

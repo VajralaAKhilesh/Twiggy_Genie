@@ -470,6 +470,89 @@ def test_a_clear_request_must_start_with_a_tool(fake_llm, server_url, created_us
     assert fake_llm.calls[-1]["tool_choice"] == "auto"                                # a vague message may get a question
 
 
+# ---------- Cart changes: a clear change starts with a tool, and "Done" must be true ----------
+
+FULL_CART = {"items": [{"dish_id": SAFE_DISH}]}
+SHOWN = [{"id": SAFE_DISH}]
+
+
+@pytest.mark.parametrize("message, cart, shown", [
+    ("make it two", FULL_CART, []), ("make it 3", FULL_CART, []), ("make it 1", FULL_CART, []),
+    ("remove the pani puri", FULL_CART, []), ("order it", FULL_CART, []), ("checkout", FULL_CART, []),
+    ("add the first one", {"items": []}, SHOWN)])
+def test_a_clear_cart_change(message, cart, shown):
+    assert genie.changes_cart(message, cart, shown)
+
+
+@pytest.mark.parametrize("message, cart, shown", [
+    ("make it two", {"items": []}, []),          # empty cart: not clear, the model may ask a question
+    ("order it", {"items": []}, []),
+    ("add the first one", {"items": []}, []),    # no dishes shown yet
+    ("thanks", FULL_CART, SHOWN)])
+def test_not_a_clear_cart_change(message, cart, shown):
+    assert not genie.changes_cart(message, cart, shown)
+
+
+@pytest.mark.parametrize("text", ["Done ✅", "Done.", "Added 2 Pani Puri to your cart.", "I have updated it to 2.",
+                                  "Your order has been placed!"])
+def test_a_reply_that_says_something_was_done(text):
+    assert genie.claims_a_change(text)
+
+
+@pytest.mark.parametrize("text", ["You haven't ordered anything yet, your cart is empty.",
+                                  "Would you like me to add it to your cart?", "I couldn't add it: it has peanut.",
+                                  "1. Pani Puri, Rs 170, Chaat Corner [D0905]", "Your cart has 2 Pani Puri."])
+def test_a_reply_that_does_not_say_something_was_done(text):
+    assert not genie.claims_a_change(text)
+
+
+def test_make_it_two_with_a_full_cart_must_start_with_a_tool(fake_llm, server_url, created_users):
+    token = new_token(created_users, diet="veg")
+    fake_llm.brain = lambda model, messages: (
+        use("update_cart_item", dish_id=SAFE_DISH, quantity=2) if after_tool(messages) is None else say("Now 2."))
+    with api(server_url, token) as http:
+        http.post("/api/cart/items", json={"dish_id": SAFE_DISH})
+
+    events = chat(server_url, token, "make it two")
+    assert fake_llm.calls[0]["tool_choice"] == "required"
+    assert first(events, "cart")["items"][0]["quantity"] == 2
+
+
+def test_make_it_two_with_an_empty_cart_may_get_a_question(fake_llm, server_url, created_users):
+    token = new_token(created_users, diet="veg")
+    fake_llm.brain = lambda model, messages: say("Your cart is empty. What would you like?")
+    events = chat(server_url, token, "make it two")
+    assert fake_llm.calls[0]["tool_choice"] == "auto"
+    assert first(events, "text")["text"] == "Your cart is empty. What would you like?"
+
+
+def test_done_without_a_tool_gets_one_chance_to_do_it(fake_llm, server_url, created_users):
+    token = new_token(created_users, diet="veg")
+
+    def brain(model, messages):
+        if after_tool(messages) is not None:
+            return say("Added.")
+        if asked_to_fix(messages):
+            return use("add_to_cart", dish_id=SAFE_DISH)
+        return say("Done ✅")                          # says it, but uses no tool: the bug from the live app
+    fake_llm.brain = brain
+
+    events = chat(server_url, token, "please put a pani puri in")
+    assert first(events, "text")["text"] == "Added."
+    assert first(events, "cart")["items"][0]["dish_id"] == SAFE_DISH
+    assert "no tool did it" in fake_llm.calls[1]["messages"][-1]["content"]     # the model was told why
+    assert fake_llm.calls[1]["tool_choice"] == "required"                        # and had to use a tool
+
+
+def test_done_twice_without_a_tool_says_honestly_nothing_changed(fake_llm, server_url, created_users):
+    token = new_token(created_users, diet="veg")
+    fake_llm.brain = lambda model, messages: say("Done ✅")
+    events = chat(server_url, token, "please put a pani puri in")
+    assert first(events, "text")["text"] == genie.NOTHING_CHANGED_TEXT
+    assert first(events, "cart")["items"] == []
+    assert first(events, "done")["llm_calls"] == 2
+
+
 def test_dish_ids_and_prices_are_read_from_a_reply():
     known = {"D0001": {"id": "D0001"}, "D0002": {"id": "D0002"}}
     text, shown = genie.read_dish_ids("1. Dosa [D0002]\n2. Idli [ D0001 ]\n3. Made up [D9999]", known)

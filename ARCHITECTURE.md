@@ -49,9 +49,14 @@ So there is only one door into the cart and orders, and every safety rule sits b
    rules in `rules.py` and reads or writes the database. The result (shortened) goes back to the LLM. This repeats,
    at most 8 LLM calls per message.
 6. Genie's own rules, in code:
-   - if the message names food (a word from the dataset's dish names or cuisines, or a diet, taste, meal, price or
-     rating word), the first LLM call must use a tool (`tool_choice="required"`), so Genie searches instead of
-     asking a question. Other messages ("I'm hungry", "make it two") leave the choice to the model;
+   - if the message is a clear request, the first LLM call must use a tool (`tool_choice="required"`), so Genie
+     acts instead of asking a question. Clear means: it names food (a word from the dataset's dish names or
+     cuisines, or a diet, taste, meal, price or rating word); or it says "add ..." after dishes were shown; or it
+     says "make it two", "remove", "swap", "order it" or "checkout" while the cart has something in it. Other
+     messages ("I'm hungry", or "make it two" with an empty cart) leave the choice to the model;
+   - if the LLM's reply says something was done ("Added ...", "Done ✅", "placed") but no cart tool worked in this
+     turn, the reply is not shown. The LLM is asked once to do it with a tool (and must use one); if it still
+     doesn't, our code says that nothing in the cart was changed;
    - a working `preview_order` ends the turn: our code writes the preview and asks for a yes;
    - `place_order` is refused unless that preview was shown in an earlier turn (and `confirm_again` only after the
      second question was asked in an earlier turn);
@@ -63,6 +68,9 @@ So there is only one door into the cart and orders, and every safety rule sits b
    `done`. `done` carries the model, the number of LLM and tool calls, the tokens and the seconds.
 8. After an order is placed, the page opens `GET /api/orders/{id}/events`, which streams the order's status until
    it is DELIVERED or CANCELLED.
+
+The **Add** button on a dish card doesn't go through Genie: it calls `POST /api/cart/items` with the dish id, and
+the server runs the same checks as the `add_to_cart` tool. Adding a dish should never depend on an AI model.
 
 If a model is rate limited for 10 seconds or less, Genie waits and asks it again once; otherwise it moves on to the
 next model. An empty answer is asked again once. If no model can answer, the user is asked to try again in a minute.

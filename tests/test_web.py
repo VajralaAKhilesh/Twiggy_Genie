@@ -63,6 +63,23 @@ def test_the_page_never_uses_innerhtml():
     assert ".innerHTML" not in code and ".outerHTML" not in code and "insertAdjacentHTML" not in code
 
 
+def test_the_add_button_uses_the_cart_url_not_the_ai():
+    # The Add button on a dish card must add the dish itself, so no AI model can skip it.
+    code = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert 'api("POST", "/api/cart/items", { dish_id: dish.id })' in code
+    assert "sendMessage(`add the" not in code
+
+
+def test_the_cart_url_the_add_button_uses_adds_or_says_why_not(server_url, created_users):
+    token = auth.create_eval_token("veg", ["peanut"], "Bengaluru", None)
+    created_users.append(auth.user_from_token(token)["id"])
+    with client(server_url, token) as http:
+        added = http.post("/api/cart/items", json={"dish_id": SAFE_DISH})
+        assert added.status_code == 200 and added.json()["items"][0]["dish_id"] == SAFE_DISH
+        refused = http.post("/api/cart/items", json={"dish_id": "D0914"})   # Vada Pav: contains peanut
+        assert refused.status_code == 400 and "peanut" in refused.json()["detail"]
+
+
 # ---------- Live order status ----------
 
 def test_order_status_streams_until_delivered(monkeypatch, server_url, created_users):
