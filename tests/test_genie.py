@@ -492,6 +492,19 @@ def test_an_empty_answer_is_asked_again_once(fake_llm, server_url, created_users
     assert [call["model"] for call in fake_llm.calls] == ["fake-1", "fake-1", "fake-1", "fake-1", "fake-2"]
 
 
+@pytest.mark.parametrize("pasted", ["gsk_abc123", " gsk_abc123\n", "gsk_abc\n123", '"gsk_abc123"', "'gsk_abc123'",
+                                    "GROQ_API_KEY=gsk_abc123", 'GROQ_API_KEY = "gsk_abc123"\r\n'])
+def test_the_key_is_cleaned(monkeypatch, pasted):
+    monkeypatch.setenv("GROQ_API_KEY", pasted)
+    assert llm.api_key("groq") == "gsk_abc123"
+
+
+def test_a_key_of_only_spaces_counts_as_no_key(monkeypatch):
+    monkeypatch.setattr(llm, "_resting_until", {})
+    monkeypatch.setenv("GROQ_API_KEY", " \n ")
+    assert llm.models_with_key() == []
+
+
 def test_models_without_a_key_are_skipped(monkeypatch):
     monkeypatch.setattr(llm, "_resting_until", {})
     monkeypatch.setenv("GROQ_API_KEY", "not-a-real-key")

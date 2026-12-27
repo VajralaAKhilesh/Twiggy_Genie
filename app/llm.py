@@ -6,7 +6,7 @@ import logging
 import os
 import time
 
-from openai import APIError, AsyncOpenAI, RateLimitError
+from openai import APIConnectionError, APIError, AsyncOpenAI, RateLimitError
 
 PROVIDERS = {
     "groq": {"base_url": "https://api.groq.com/openai/v1", "key_name": "GROQ_API_KEY"},
@@ -50,9 +50,25 @@ class RateLimited(ModelFailed):
         self.wait = wait
 
 
+def clean_key(raw, key_name):
+    """The key without anything pasted along with it: spaces or new lines anywhere, quotes around it,
+    or "GROQ_API_KEY=" in front. A space or new line inside a key makes the request's header invalid,
+    so the request fails before it even reaches Groq (an APIConnectionError)."""
+    key = "".join((raw or "").split())       # split() cuts at every space, tab and new line; join glues it back
+    key = key.strip("\"'")
+    key = key.removeprefix(f"{key_name}=")
+    return key.strip("\"'")
+
+
+def api_key(provider):
+    """This provider's key from .env (or Render's settings), cleaned. "" if there is none."""
+    key_name = PROVIDERS[provider]["key_name"]
+    return clean_key(os.getenv(key_name), key_name)
+
+
 def models_with_key():
     """The models whose provider's key is in .env (or in Render's settings)."""
-    return [model for model in MODELS if os.getenv(PROVIDERS[model["provider"]]["key_name"])]
+    return [model for model in MODELS if api_key(model["provider"])]
 
 
 def available_models():
@@ -70,7 +86,7 @@ def _client(provider):
     if provider not in _clients:
         settings = PROVIDERS[provider]
         _clients[provider] = AsyncOpenAI(
-            api_key=os.environ[settings["key_name"]],
+            api_key=api_key(provider),
             base_url=settings["base_url"],
             timeout=TIMEOUT_SECONDS,
             max_retries=0,   # the library must not retry on its own: Genie decides when to wait or move on
@@ -117,7 +133,12 @@ async def call_model(model, messages, tools):
         # Too slow (timeout), provider trouble (5xx), or a broken tool call (400).
         # Log only the kind of error and its status code: never the request, which holds the key.
         status = getattr(error, "status_code", "")
-        log.warning("model %s failed: %s %s", model["name"], type(error).__name__, status)
+        # A connection error wraps the real cause (no internet, a bad header...). Log only the cause's
+        # class name: its message can contain the request's headers, and so the key.
+        cause = ""
+        if isinstance(error, APIConnectionError) and error.__cause__ is not None:
+            cause = f"(cause: {type(error.__cause__).__name__})"
+        log.warning("model %s failed: %s %s %s", model["name"], type(error).__name__, status, cause)
         raise ModelFailed(f"{type(error).__name__} {status}".strip()) from None
 
     message = response.choices[0].message
