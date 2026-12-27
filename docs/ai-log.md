@@ -95,3 +95,7 @@ AI tools: Claude chat for planning; Claude Code (Claude Opus 5.5) in VS Code for
 ## 2026-12-27: Hinglish cart requests and at most 5 dishes
 - Me: found that "last wala order krdena" didn't make Genie use a tool, and asked for Hinglish support in the cart rules, with the exact examples that must and must not count.
 - AI: the prompt now says to use Hinglish only if the user's latest message is in Hinglish, and to show at most 5 dishes. `changes_cart` also understands Hinglish ("wala", "pehla", "daal do", "kar do", "hata do", "ek aur"), and never counts a message with "don't", "not", "mat" or "nahi". `claims_a_change` also catches "diya", "kar diya" and "ho gaya", but not questions or "nahi" sentences. Tests added for every example.
+
+## 2026-12-27: Sweets search the Desserts cuisine
+- Me: asked that "sweet", "mithai", "meetha" and "dessert" search the Desserts cuisine instead of the text "sweet".
+- AI: added that prompt rule (and never to call a dish a sweet unless it came from that search), added "mithai" and "meetha" to the food words so they count as a clear request, and a test for both words.

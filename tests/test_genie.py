@@ -452,6 +452,10 @@ def test_a_message_that_names_food_is_a_clear_request(message):
     assert genie.names_food(message)
 
 
+def test_mithai_and_meetha_count_as_food():
+    assert genie.names_food("kuch mithai chahiye") and genie.names_food("kuch meetha khana hai")
+
+
 @pytest.mark.parametrize("message", ["I'm hungry", "something nice", "make it two", "yes", "add the second one",
                                      "order it", "track my order"])
 def test_a_vague_message_is_not_a_clear_request(message):
