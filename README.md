@@ -112,7 +112,7 @@ Tools (typed input and output schemas): `search_restaurants`, `get_menu`, `add_t
 | **G2** Preference memory from past orders | Not built. |
 | **G3** Live order tracking in the chat | Done, with server-sent events (`GET /api/orders/{id}/events`). |
 | Bonus: voice ordering | Done with the browser's own speech: a mic button (en-IN) and a read-aloud button. Works in Chrome and Edge; hidden where not supported. |
-| Bonus: Hinglish | Partly: Genie replies in English, and in Hinglish only when the user writes in Hinglish. This is a prompt rule only, and not tested on its own. |
+| Bonus: Hinglish | Partly. Genie replies in Hinglish only when the user's latest message is in Hinglish (a prompt rule). In code, Hinglish cart requests ("pehla wala daal do", "order kar do", "hata do") must use a tool, and Hinglish claims ("kar diya", "ho gaya") are checked like English ones, with unit tests. Not part of the eval. |
 | Bonus: group orders, time-of-day suggestions | Not built. |
 | Dark mode | Done. |
 

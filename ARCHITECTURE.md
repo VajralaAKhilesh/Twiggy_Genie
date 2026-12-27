@@ -51,11 +51,13 @@ So there is only one door into the cart and orders, and every safety rule sits b
 6. Genie's own rules, in code:
    - if the message is a clear request, the first LLM call must use a tool (`tool_choice="required"`), so Genie
      acts instead of asking a question. Clear means: it names food (a word from the dataset's dish names or
-     cuisines, or a diet, taste, meal, price or rating word); or it says "add ..." after dishes were shown; or it
-     says "make it two", "remove", "swap", "order it" or "checkout" while the cart has something in it. Other
+     cuisines, or a diet, taste, meal, price or rating word, including "mithai" and "meetha"); or it picks a dish
+     after a list was shown ("add the first one", "order the second one", "last wala order krdena", "pehla wala
+     daal do"); or it says "make it two", "remove", "swap", "order it", "checkout", "kar do", "hata do" or "ek aur"
+     while the cart has something in it. A message with "don't", "not", "mat" or "nahi" never counts. Other
      messages ("I'm hungry", or "make it two" with an empty cart) leave the choice to the model;
-   - if the LLM's reply says something was done ("Added ...", "Done ✅", "placed") but no cart tool worked in this
-     turn, the reply is not shown. The LLM is asked once to do it with a tool (and must use one); if it still
+   - if the LLM's reply says something was done ("Added ...", "Done ✅", "placed", "kar diya", "ho gaya") but no
+     cart tool worked in this turn, the reply is not shown (questions and "not"/"nahi" sentences don't count). The LLM is asked once to do it with a tool (and must use one); if it still
      doesn't, our code says that nothing in the cart was changed;
    - a working `preview_order` ends the turn: our code writes the preview and asks for a yes;
    - `place_order` is refused unless that preview was shown in an earlier turn (and `confirm_again` only after the
