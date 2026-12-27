@@ -5,15 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Twiggy · Order food with Genie</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script>
+    // Pick the theme before the page is drawn: the user's last choice, or else their device's setting.
+    document.documentElement.dataset.theme = localStorage.getItem("twiggy_theme")
+      || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  </script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><span class="logo">T</span> Twiggy <span class="tag">order with Genie</span></div>
-    <div class="account" id="account" hidden>
-      <span id="who" class="who"></span>
-      <button id="profile-button" class="ghost" type="button">Profile</button>
-      <button id="logout-button" class="ghost" type="button">Log out</button>
+    <div class="top-actions">
+      <div class="account" id="account" hidden>
+        <span id="who" class="who"></span>
+        <button id="profile-button" class="ghost" type="button">Profile</button>
+        <button id="logout-button" class="ghost" type="button">Log out</button>
+      </div>
+      <button id="theme-button" class="icon-button theme-button" type="button" aria-label="Switch to dark mode">🌙</button>
     </div>
   </header>
 

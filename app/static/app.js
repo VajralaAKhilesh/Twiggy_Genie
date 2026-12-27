@@ -511,11 +511,32 @@ function setUpVoice() {
 }
 
 
+// ---------- Light and dark theme ----------
+
+function showTheme(theme) {
+  // The page's colours all come from CSS variables; data-theme="dark" swaps them (see style.css).
+  document.documentElement.dataset.theme = theme;
+  const button = $("theme-button");
+  button.textContent = theme === "dark" ? "☀️" : "🌙";
+  button.setAttribute("aria-label", theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+}
+
+function setUpTheme() {
+  showTheme(document.documentElement.dataset.theme || "light");
+  $("theme-button").addEventListener("click", () => {
+    const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    localStorage.setItem("twiggy_theme", theme);     // remembered for the next visit
+    showTheme(theme);
+  });
+}
+
+
 // ---------- Buttons and forms ----------
 
 function setUp() {
   addProfileFields();
   setUpVoice();
+  setUpTheme();
 
   $("tab-login").addEventListener("click", () => showTab("login"));
   $("tab-signup").addEventListener("click", () => showTab("signup"));
