@@ -80,3 +80,9 @@ AI tools: Claude chat for planning; Claude Code (Claude Opus 5.5) in VS Code for
 - AI: added a `dishes` event to the chat stream and `GET /api/orders/{id}/events`, which streams one order's status until DELIVERED or CANCELLED, only for its owner. 7 new tests.
 - AI: one real chat with the demo profile (5 LLM calls) placed a real order. Two weak answers: "something spicy under 300" got a question about cuisine instead of a search, and "add the second one" (with no list shown before) made the model search and add a dish the user had never seen.
 - Me: chose the page's features, the demo profile, and voice with the browser's built-in speech.
+
+## 2026-12-27: Dark mode, Groq key fix, and Step 11 evals
+- AI: added a light and dark theme to the page. On Render every Groq call failed with a connection error; the code now cleans the key (spaces, line breaks, quotes and a `GROQ_API_KEY=` prefix) and logs only the class name of the error's cause. After that, the live Genie answered.
+- AI: wrote `scripts/run_evals.py`, which runs the first 25 sample intents through `POST /api/chat` with the real models and checks diet, allergens, price, the preview and yes, and the second yes, separately from the app's own rules. If the city has no dish that fits, a task counts as done only if Genie says so and offers a real dish. First run: 11 of 25, 0 violations; 12 failures were questions asked when the request was already clear.
+- AI: fixed it with prompt examples and a rule in code: a message that names food must start with a tool call. Also read ids written as `[ D0756 ]`, and let the example buttons wrap. Second run: 19 of 25, 0 violations, but slower (8.3 s per turn) because gpt-oss-120b had used up its daily tokens and the other two models answered. The 6 failures are listed in the README.
+- Me: chose dark mode, found the live "busy" problem and named its likely cause, and set the eval rule for dishes that aren't in the data.

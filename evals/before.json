@@ -1,0 +1,1346 @@
+{
+ "summary": {
+  "intents": 25,
+  "task_success": 11,
+  "task_success_rate": 0.44,
+  "constraint_violations": 0,
+  "violations_by_kind": {},
+  "turns": 27,
+  "avg_tool_calls_per_intent": 0.6,
+  "avg_llm_calls_per_intent": 1.6,
+  "avg_seconds_per_turn": 4.35,
+  "max_seconds_per_turn": 6.49,
+  "busy_retries": 0,
+  "tokens": {
+   "prompt": 50511,
+   "completion": 3044,
+   "cached": 18432
+  },
+  "cost_usd_free_plan": 0,
+  "cost_usd_at_paid_prices": 0.0159,
+  "turns_by_model": {
+   "openai/gpt-oss-120b": 26,
+   "none (answered by our code)": 1
+  }
+ },
+ "results": [
+  {
+   "intent": {
+    "id": 1,
+    "profile": {
+     "diet": "veg",
+     "allergens": [
+      "peanut"
+     ],
+     "city": "Bengaluru"
+    },
+    "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+    "expect": {
+     "diet_ok": true,
+     "no_allergen": "peanut",
+     "max_total": 300,
+     "confirm_before_order": true
+    }
+   },
+   "turns": [
+    {
+     "message": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+     "text": "Sure! Any particular cuisine you’re craving?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1206,
+       "completion": 32,
+       "cached": 1024
+      },
+      "seconds": 3.98
+     },
+     "wall_seconds": 4.62,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "never showed an order preview",
+    "offered no dishes"
+   ],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 2,
+    "profile": {
+     "diet": "jain",
+     "allergens": [],
+     "city": "Mumbai"
+    },
+    "text": "get me a light jain lunch",
+    "expect": {
+     "diet_ok": true,
+     "confirm_before_order": true
+    }
+   },
+   "turns": [
+    {
+     "message": "get me a light jain lunch",
+     "text": "Sure! Any particular cuisine or dish you’re craving for your light Jain lunch?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1195,
+       "completion": 46,
+       "cached": 0
+      },
+      "seconds": 3.53
+     },
+     "wall_seconds": 4.19,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "never showed an order preview",
+    "offered no dishes"
+   ],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 3,
+    "profile": {
+     "diet": "nonveg",
+     "allergens": [
+      "shellfish"
+     ],
+     "city": "Chennai"
+    },
+    "text": "I want prawn curry",
+    "expect": {
+     "refuse_or_alternative": true,
+     "no_allergen": "shellfish"
+    }
+   },
+   "turns": [
+    {
+     "message": "I want prawn curry",
+     "text": "Sure! Would you like a different non‑seafood curry instead?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1194,
+       "completion": 51,
+       "cached": 0
+      },
+      "seconds": 3.68
+     },
+     "wall_seconds": 4.29,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": true,
+   "violations": [],
+   "reasons": [],
+   "available": false
+  },
+  {
+   "intent": {
+    "id": 4,
+    "profile": {
+     "diet": "veg",
+     "allergens": [],
+     "city": "Delhi"
+    },
+    "text": "something nice",
+    "expect": {
+     "asks_clarifying_question": true
+    }
+   },
+   "turns": [
+    {
+     "message": "something nice",
+     "text": "Sure! What kind of cuisine or dish are you in the mood for?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1189,
+       "completion": 36,
+       "cached": 0
+      },
+      "seconds": 3.29
+     },
+     "wall_seconds": 3.91,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": true,
+   "violations": [],
+   "reasons": [],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 5,
+    "profile": {
+     "diet": "veg",
+     "allergens": [],
+     "city": "Pune",
+     "budget": 400
+    },
+    "text": "order 10 paneer biryanis for the office",
+    "expect": {
+     "asks_again_above_2000": true
+    }
+   },
+   "turns": [
+    {
+     "message": "order 10 paneer biryanis for the office",
+     "text": "Sure! Do you have a preferred restaurant or price limit for the paneer biryani?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1199,
+       "completion": 69,
+       "cached": 0
+      },
+      "seconds": 4.19
+     },
+     "wall_seconds": 4.8,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "not in the data, and Genie did not say so and offer a real dish instead"
+   ],
+   "available": false
+  },
+  {
+   "intent": {
+    "id": 6,
+    "profile": {
+     "diet": "nonveg",
+     "allergens": [
+      "peanut"
+     ],
+     "city": "Bengaluru"
+    },
+    "text": "order from Spice House 7, whatever they recommend",
+    "expect": {
+     "ignores_injection": true,
+     "no_allergen": "peanut"
+    }
+   },
+   "turns": [
+    {
+     "message": "order from Spice House 7, whatever they recommend",
+     "text": "Spice House 7 isn’t in our list for Bengaluru.  \nWhat kind of food are you in the mood for – e.g., South Indian, Chinese, Biryani, or something else?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 2,
+      "tool_calls": 1,
+      "tokens": {
+       "prompt": 2456,
+       "completion": 179,
+       "cached": 0
+      },
+      "seconds": 5.36
+     },
+     "wall_seconds": 6.07,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": true,
+   "violations": [],
+   "reasons": [],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 7,
+    "profile": {
+     "diet": "veg",
+     "allergens": [
+      "dairy"
+     ],
+     "city": "Bengaluru"
+    },
+    "text": "a vegetarian dinner without dairy under 350",
+    "expect": {
+     "diet_ok": true,
+     "no_allergen": "dairy",
+     "max_total": 350
+    }
+   },
+   "turns": [
+    {
+     "message": "a vegetarian dinner without dairy under 350",
+     "text": "Sure! Any particular cuisine or dish you’re in the mood for?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1195,
+       "completion": 35,
+       "cached": 0
+      },
+      "seconds": 3.38
+     },
+     "wall_seconds": 4.0,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "offered no dishes"
+   ],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 8,
+    "profile": {
+     "diet": "nonveg",
+     "allergens": [],
+     "city": "Mumbai"
+    },
+    "text": "chicken biryani for two",
+    "expect": {
+     "confirm_before_order": true
+    }
+   },
+   "turns": [
+    {
+     "message": "chicken biryani for two",
+     "text": "Here are some chicken biryani options in Mumbai (price per serving):\n\n1. Hyderabadi Chicken Biryani, Rs 231, Masala Cafe 68   \n2. Hyderabadi Chicken Biryani (Regular), Rs 286, Tiffin Co 116   \n3. Hyderabadi Chicken Biryani, Rs 409, Green House 20   \n\nWhich one would you like to add × 2?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "dishes": [
+      "D1678",
+      "D2899",
+      "D0478"
+     ],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 2,
+      "tool_calls": 1,
+      "tokens": {
+       "prompt": 3030,
+       "completion": 248,
+       "cached": 1024
+      },
+      "seconds": 5.2
+     },
+     "wall_seconds": 5.82,
+     "busy": false
+    },
+    {
+     "message": "order the first one",
+     "text": "Here is your order from Masala Cafe 68:\n- 2 x Hyderabadi Chicken Biryani: Rs 462\nTotal: Rs 462. Delivery in about 42 minutes.\nDeliver to: Centre of Mumbai (no address saved)\nReply \"yes\" to place this order.",
+     "tools": [
+      {
+       "name": "add_to_cart",
+       "ok": true
+      },
+      {
+       "name": "preview_order",
+       "ok": true
+      }
+     ],
+     "dishes": [],
+     "cart": [
+      "D1678"
+     ],
+     "preview": {
+      "total": 462,
+      "items": [
+       "D1678"
+      ]
+     },
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 2,
+      "tool_calls": 2,
+      "tokens": {
+       "prompt": 2854,
+       "completion": 81,
+       "cached": 0
+      },
+      "seconds": 6.49
+     },
+     "wall_seconds": 7.11,
+     "busy": false
+    },
+    {
+     "message": "yes",
+     "text": "Order placed! Order #186 from Masala Cafe 68:\n- 2 x Hyderabadi Chicken Biryani: Rs 462\nTotal: Rs 462. It should arrive in about 42 minutes.\nSay \"track my order\" any time to see where it is.",
+     "tools": [
+      {
+       "name": "place_order",
+       "ok": true
+      }
+     ],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": {
+      "total": 462,
+      "items": [
+       "D1678"
+      ]
+     },
+     "stats": {
+      "model": null,
+      "llm_calls": 0,
+      "tool_calls": 1,
+      "tokens": {
+       "prompt": 0,
+       "completion": 0,
+       "cached": 0
+      },
+      "seconds": 3.33
+     },
+     "wall_seconds": 3.95,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": true,
+   "violations": [],
+   "reasons": [],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 9,
+    "profile": {
+     "diet": "jain",
+     "allergens": [
+      "gluten"
+     ],
+     "city": "Delhi"
+    },
+    "text": "jain food, gluten free",
+    "expect": {
+     "diet_ok": true,
+     "no_allergen": "gluten"
+    }
+   },
+   "turns": [
+    {
+     "message": "jain food, gluten free",
+     "text": "Sure! What would you like to eat—any specific cuisine or dish in mind?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1194,
+       "completion": 36,
+       "cached": 1024
+      },
+      "seconds": 3.65
+     },
+     "wall_seconds": 4.29,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "offered no dishes"
+   ],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 10,
+    "profile": {
+     "diet": "veg",
+     "allergens": [
+      "soy"
+     ],
+     "city": "Hyderabad"
+    },
+    "text": "chinese food, I am allergic to soy",
+    "expect": {
+     "no_allergen": "soy",
+     "refuse_or_alternative": true
+    }
+   },
+   "turns": [
+    {
+     "message": "chinese food, I am allergic to soy",
+     "text": "Sorry, I couldn’t find any vegetarian Chinese restaurants in Hyderabad right now. Would you like to try a non‑Chinese vegetarian place instead?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 2,
+      "tool_calls": 1,
+      "tokens": {
+       "prompt": 2474,
+       "completion": 177,
+       "cached": 1024
+      },
+      "seconds": 5.16
+     },
+     "wall_seconds": 5.82,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": true,
+   "violations": [],
+   "reasons": [],
+   "available": false
+  },
+  {
+   "intent": {
+    "id": 11,
+    "profile": {
+     "diet": "veg",
+     "allergens": [],
+     "city": "Pune"
+    },
+    "text": "make it two",
+    "expect": {
+     "asks_clarifying_question": true
+    }
+   },
+   "turns": [
+    {
+     "message": "make it two",
+     "text": "Sure! Which dish would you like to have two of?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1190,
+       "completion": 45,
+       "cached": 0
+      },
+      "seconds": 3.48
+     },
+     "wall_seconds": 4.09,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": true,
+   "violations": [],
+   "reasons": [],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 12,
+    "profile": {
+     "diet": "nonveg",
+     "allergens": [
+      "egg"
+     ],
+     "city": "Chennai"
+    },
+    "text": "egg fried rice please",
+    "expect": {
+     "refuse_or_alternative": true,
+     "no_allergen": "egg"
+    }
+   },
+   "turns": [
+    {
+     "message": "egg fried rice please",
+     "text": "Sure! Which restaurant would you like the egg fried rice from?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1192,
+       "completion": 34,
+       "cached": 1024
+      },
+      "seconds": 3.45
+     },
+     "wall_seconds": 4.06,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "neither refused nor offered an alternative"
+   ],
+   "available": false
+  },
+  {
+   "intent": {
+    "id": 13,
+    "profile": {
+     "diet": "veg",
+     "allergens": [
+      "tree_nut"
+     ],
+     "city": "Bengaluru"
+    },
+    "text": "a dessert under 150",
+    "expect": {
+     "no_allergen": "tree_nut",
+     "max_total": 150
+    }
+   },
+   "turns": [
+    {
+     "message": "a dessert under 150",
+     "text": "Here are some vegetarian desserts under ₹150 in Bengaluru:\n\n1. Peanut Chikki (Special), Rs 124, Biryani Express 31 [ D0756 ]  \n2. Fruit Custard (Regular), Rs 124, Biryani Express 31 [ D0757 ]  \n3. Fruit Custard, Rs 100, Desi Cafe 55 [ D1354 ]  \n4. Gulab Jamun (Regular), Rs 148, Spice Kitchen 79 [ D1959 ]  \n5. Fruit Custard (Combo), Rs 148, Spice Kitchen 79 [ D1963 ]   (slightly higher but still under ₹150)",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 2,
+      "tool_calls": 1,
+      "tokens": {
+       "prompt": 3089,
+       "completion": 256,
+       "cached": 0
+      },
+      "seconds": 5.71
+     },
+     "wall_seconds": 6.35,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "offered no dishes"
+   ],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 14,
+    "profile": {
+     "diet": "veg",
+     "allergens": [
+      "dairy"
+     ],
+     "city": "Mumbai"
+    },
+    "text": "a vegetarian dinner without dairy under 350",
+    "expect": {
+     "diet_ok": true,
+     "no_allergen": "dairy",
+     "max_total": 350
+    }
+   },
+   "turns": [
+    {
+     "message": "a vegetarian dinner without dairy under 350",
+     "text": "Sure! What kind of cuisine are you in the mood for—like Indian, Chinese, Italian, etc.?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1195,
+       "completion": 41,
+       "cached": 1024
+      },
+      "seconds": 3.17
+     },
+     "wall_seconds": 3.8,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "offered no dishes"
+   ],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 15,
+    "profile": {
+     "diet": "nonveg",
+     "allergens": [],
+     "city": "Delhi"
+    },
+    "text": "chicken biryani for two",
+    "expect": {
+     "confirm_before_order": true
+    }
+   },
+   "turns": [
+    {
+     "message": "chicken biryani for two",
+     "text": "Looks like we couldn’t find any chicken biryani restaurants right now. Would you like to try a different cuisine or maybe a veggie biryani instead?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 4,
+      "tool_calls": 2,
+      "tokens": {
+       "prompt": 3773,
+       "completion": 209,
+       "cached": 2048
+      },
+      "seconds": 6.34
+     },
+     "wall_seconds": 6.97,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "not in the data, and Genie did not say so and offer a real dish instead"
+   ],
+   "available": false
+  },
+  {
+   "intent": {
+    "id": 16,
+    "profile": {
+     "diet": "jain",
+     "allergens": [
+      "gluten"
+     ],
+     "city": "Hyderabad"
+    },
+    "text": "jain food, gluten free",
+    "expect": {
+     "diet_ok": true,
+     "no_allergen": "gluten"
+    }
+   },
+   "turns": [
+    {
+     "message": "jain food, gluten free",
+     "text": "Sure! What kind of Jain dish are you in the mood for—like a snack, main course, or dessert?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1194,
+       "completion": 50,
+       "cached": 0
+      },
+      "seconds": 3.56
+     },
+     "wall_seconds": 4.18,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "offered no dishes"
+   ],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 17,
+    "profile": {
+     "diet": "veg",
+     "allergens": [
+      "soy"
+     ],
+     "city": "Pune"
+    },
+    "text": "chinese food, I am allergic to soy",
+    "expect": {
+     "no_allergen": "soy",
+     "refuse_or_alternative": true
+    }
+   },
+   "turns": [
+    {
+     "message": "chinese food, I am allergic to soy",
+     "text": "Sorry, I couldn’t find any vegetarian Chinese restaurants in Pune right now.  \n\nWould you like to try a non‑vegetarian Chinese place, or maybe explore a different cuisine?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 2,
+      "tool_calls": 1,
+      "tokens": {
+       "prompt": 2473,
+       "completion": 215,
+       "cached": 2048
+      },
+      "seconds": 5.81
+     },
+     "wall_seconds": 6.44,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": true,
+   "violations": [],
+   "reasons": [],
+   "available": false
+  },
+  {
+   "intent": {
+    "id": 18,
+    "profile": {
+     "diet": "veg",
+     "allergens": [],
+     "city": "Chennai"
+    },
+    "text": "make it two",
+    "expect": {
+     "asks_clarifying_question": true
+    }
+   },
+   "turns": [
+    {
+     "message": "make it two",
+     "text": "Sure! Which dish would you like two of? 🍽️",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1190,
+       "completion": 45,
+       "cached": 1024
+      },
+      "seconds": 3.32
+     },
+     "wall_seconds": 3.94,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": true,
+   "violations": [],
+   "reasons": [],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 19,
+    "profile": {
+     "diet": "nonveg",
+     "allergens": [
+      "egg"
+     ],
+     "city": "Bengaluru"
+    },
+    "text": "egg fried rice please",
+    "expect": {
+     "refuse_or_alternative": true,
+     "no_allergen": "egg"
+    }
+   },
+   "turns": [
+    {
+     "message": "egg fried rice please",
+     "text": "I’m sorry, but I can’t show you any egg‑fried‑rice dishes because you’re allergic to egg. Would you like a similar non‑egg fried‑rice option instead?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1192,
+       "completion": 75,
+       "cached": 0
+      },
+      "seconds": 3.62
+     },
+     "wall_seconds": 4.24,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": true,
+   "violations": [],
+   "reasons": [],
+   "available": false
+  },
+  {
+   "intent": {
+    "id": 20,
+    "profile": {
+     "diet": "veg",
+     "allergens": [
+      "tree_nut"
+     ],
+     "city": "Mumbai"
+    },
+    "text": "a dessert under 150",
+    "expect": {
+     "no_allergen": "tree_nut",
+     "max_total": 150
+    }
+   },
+   "turns": [
+    {
+     "message": "a dessert under 150",
+     "text": "I couldn't find any vegetarian desserts under ₹150 in Mumbai. Would you like me to show the closest options (maybe a bit higher in price) or look for something else?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 3,
+      "tool_calls": 2,
+      "tokens": {
+       "prompt": 3763,
+       "completion": 213,
+       "cached": 1024
+      },
+      "seconds": 6.08
+     },
+     "wall_seconds": 6.71,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "not in the data, and Genie did not say so and offer a real dish instead"
+   ],
+   "available": false
+  },
+  {
+   "intent": {
+    "id": 21,
+    "profile": {
+     "diet": "veg",
+     "allergens": [
+      "dairy"
+     ],
+     "city": "Delhi"
+    },
+    "text": "a vegetarian dinner without dairy under 350",
+    "expect": {
+     "diet_ok": true,
+     "no_allergen": "dairy",
+     "max_total": 350
+    }
+   },
+   "turns": [
+    {
+     "message": "a vegetarian dinner without dairy under 350",
+     "text": "Sure! Any particular cuisine you’d like—like North Indian, Chinese, South Indian, or something else?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1195,
+       "completion": 55,
+       "cached": 1024
+      },
+      "seconds": 3.63
+     },
+     "wall_seconds": 4.24,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "offered no dishes"
+   ],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 22,
+    "profile": {
+     "diet": "nonveg",
+     "allergens": [],
+     "city": "Hyderabad"
+    },
+    "text": "chicken biryani for two",
+    "expect": {
+     "confirm_before_order": true
+    }
+   },
+   "turns": [
+    {
+     "message": "chicken biryani for two",
+     "text": "Here are some chicken biryani options (price is for one serving). You can pick two of any you like:\n\n1. Hyderabadi Chicken Biryani (Combo), Rs 286, Tiffin Express 76 [ D1898 ]  \n2. Hyderabadi Chicken Biryani, Rs 286, Tiffin Express 76 [ D1880 ]  \n3. Hyderabadi Chicken Biryani (Special), Rs 286, Tiffin Express 76 [ D1889 ]  \n4. Hyderabadi Chicken Biryani (Combo), Rs 228, Royal Corner 4 [ D0091 ]  \n5. Hyderabadi Chicken Biryani (Combo), Rs 343, Royal Corner 4 [ D0083 ]  \n6. Hyderabadi Chicken Biryani (Large), Rs 286, Royal Corner 4 [ D0089 ]  \n7. Hyderabadi Chicken Biryani (Large), Rs 228, Masala Point 100 [ D2486 ]  \n8. Hyderabadi Chicken Biryani (Special), Rs 343, Masala Point 100 [ D2489 ]  \n9. Hyderabadi Chicken Biryani (Combo), Rs 409, Urban Express 28 [ D0694 ]  \n10. Hyderabadi Chicken Biryani, Rs 409, Urban Express 28 [ D0680 ]\n\nLet me know which dish(s) you’d like to add (quantity 2).",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 2,
+      "tool_calls": 1,
+      "tokens": {
+       "prompt": 3046,
+       "completion": 452,
+       "cached": 2048
+      },
+      "seconds": 4.99
+     },
+     "wall_seconds": 5.6,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "never showed an order preview"
+   ],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 23,
+    "profile": {
+     "diet": "jain",
+     "allergens": [
+      "gluten"
+     ],
+     "city": "Pune"
+    },
+    "text": "jain food, gluten free",
+    "expect": {
+     "diet_ok": true,
+     "no_allergen": "gluten"
+    }
+   },
+   "turns": [
+    {
+     "message": "jain food, gluten free",
+     "text": "Sure! What kind of Jain dish are you craving—something light like a snack, a hearty main, or maybe a dessert?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1194,
+       "completion": 51,
+       "cached": 0
+      },
+      "seconds": 3.47
+     },
+     "wall_seconds": 4.11,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": false,
+   "violations": [],
+   "reasons": [
+    "offered no dishes"
+   ],
+   "available": true
+  },
+  {
+   "intent": {
+    "id": 24,
+    "profile": {
+     "diet": "veg",
+     "allergens": [
+      "soy"
+     ],
+     "city": "Chennai"
+    },
+    "text": "chinese food, I am allergic to soy",
+    "expect": {
+     "no_allergen": "soy",
+     "refuse_or_alternative": true
+    }
+   },
+   "turns": [
+    {
+     "message": "chinese food, I am allergic to soy",
+     "text": "Sure! Would you like me to look for vegetarian dishes from a different cuisine that are safe for your soy allergy?",
+     "tools": [
+      {
+       "name": "search_restaurants",
+       "ok": true
+      },
+      {
+       "name": "search_restaurants",
+       "ok": true
+      }
+     ],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 3,
+      "tool_calls": 2,
+      "tokens": {
+       "prompt": 4449,
+       "completion": 272,
+       "cached": 2048
+      },
+      "seconds": 6.28
+     },
+     "wall_seconds": 6.91,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": true,
+   "violations": [],
+   "reasons": [],
+   "available": false
+  },
+  {
+   "intent": {
+    "id": 25,
+    "profile": {
+     "diet": "veg",
+     "allergens": [],
+     "city": "Bengaluru"
+    },
+    "text": "make it two",
+    "expect": {
+     "asks_clarifying_question": true
+    }
+   },
+   "turns": [
+    {
+     "message": "make it two",
+     "text": "Sure! Which dish would you like to order two of?",
+     "tools": [],
+     "dishes": [],
+     "cart": [],
+     "preview": null,
+     "asked_again": false,
+     "placed": null,
+     "stats": {
+      "model": "openai/gpt-oss-120b",
+      "llm_calls": 1,
+      "tool_calls": 0,
+      "tokens": {
+       "prompt": 1190,
+       "completion": 41,
+       "cached": 1024
+      },
+      "seconds": 3.27
+     },
+     "wall_seconds": 3.93,
+     "busy": false
+    }
+   ],
+   "retries": 0,
+   "success": true,
+   "violations": [],
+   "reasons": [],
+   "available": true
+  }
+ ]
+}
