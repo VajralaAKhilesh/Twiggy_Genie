@@ -479,7 +479,13 @@ SHOWN = [{"id": SAFE_DISH}]
 @pytest.mark.parametrize("message, cart, shown", [
     ("make it two", FULL_CART, []), ("make it 3", FULL_CART, []), ("make it 1", FULL_CART, []),
     ("remove the pani puri", FULL_CART, []), ("order it", FULL_CART, []), ("checkout", FULL_CART, []),
-    ("add the first one", {"items": []}, SHOWN)])
+    ("add the first one", {"items": []}, SHOWN),
+    # Hinglish, after a list was shown (cart empty or not)
+    ("order the second one", {"items": []}, SHOWN), ("last wala order krdena", {"items": []}, SHOWN),
+    ("pehla wala daal do", FULL_CART, SHOWN),
+    # Hinglish, with something in the cart
+    ("do kar do", FULL_CART, []), ("order kar do", FULL_CART, []), ("hata do", FULL_CART, []),
+    ("ek aur", FULL_CART, [])])
 def test_a_clear_cart_change(message, cart, shown):
     assert genie.changes_cart(message, cart, shown)
 
@@ -488,20 +494,26 @@ def test_a_clear_cart_change(message, cart, shown):
     ("make it two", {"items": []}, []),          # empty cart: not clear, the model may ask a question
     ("order it", {"items": []}, []),
     ("add the first one", {"items": []}, []),    # no dishes shown yet
-    ("thanks", FULL_CART, SHOWN)])
+    ("thanks", FULL_CART, SHOWN),
+    ("don't order it", FULL_CART, SHOWN), ("order mat karo", FULL_CART, SHOWN),   # a "no" is never a change
+    ("kya haal hai", FULL_CART, SHOWN),
+    ("order kar do", {"items": []}, [])])        # empty cart and no list: nothing to order yet
 def test_not_a_clear_cart_change(message, cart, shown):
     assert not genie.changes_cart(message, cart, shown)
 
 
 @pytest.mark.parametrize("text", ["Done ✅", "Done.", "Added 2 Pani Puri to your cart.", "I have updated it to 2.",
-                                  "Your order has been placed!"])
+                                  "Your order has been placed!", "Kadai Paneer cart mein daal diya.",
+                                  "Order kar diya!", "Ho gaya ✅", "ho gaya"])
 def test_a_reply_that_says_something_was_done(text):
     assert genie.claims_a_change(text)
 
 
 @pytest.mark.parametrize("text", ["You haven't ordered anything yet, your cart is empty.",
                                   "Would you like me to add it to your cart?", "I couldn't add it: it has peanut.",
-                                  "1. Pani Puri, Rs 170, Chaat Corner [D0905]", "Your cart has 2 Pani Puri."])
+                                  "1. Pani Puri, Rs 170, Chaat Corner [D0905]", "Your cart has 2 Pani Puri.",
+                                  "Kya main ise cart mein daal doon?", "Kya order kar diya",
+                                  "Order nahi hua, cart khaali hai.", "Maine kuch nahi daala, cart mein daal diya nahi."])
 def test_a_reply_that_does_not_say_something_was_done(text):
     assert not genie.claims_a_change(text)
 
