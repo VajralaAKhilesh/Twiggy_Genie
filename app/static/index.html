@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twiggy · Order food with Genie</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">T</span> Twiggy <span class="tag">order with Genie</span></div>
+    <div class="account" id="account" hidden>
+      <span id="who" class="who"></span>
+      <button id="profile-button" class="ghost" type="button">Profile</button>
+      <button id="logout-button" class="ghost" type="button">Log out</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Shown when nobody is logged in -->
+    <section id="auth-screen" class="auth" hidden>
+      <div class="auth-card">
+        <h1>Hungry? Ask Genie.</h1>
+        <p class="muted">Genie finds food that fits your diet and allergies, fills your cart, and places the order only after you say yes.</p>
+        <button id="demo-button" class="primary wide" type="button">Try a demo</button>
+        <p class="muted small center">Demo user: veg, peanut allergy, Bengaluru, budget Rs 500.</p>
+
+        <div class="tabs">
+          <button id="tab-login" class="tab active" type="button">Log in</button>
+          <button id="tab-signup" class="tab" type="button">Sign up</button>
+        </div>
+
+        <form id="login-form">
+          <label>Email <input name="email" type="email" required autocomplete="email"></label>
+          <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+          <button class="primary wide">Log in</button>
+        </form>
+
+        <form id="signup-form" hidden>
+          <label>Email <input name="email" type="email" required autocomplete="email"></label>
+          <label>Password (at least 8 characters)
+            <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+          <div class="profile-slot"></div>
+          <button class="primary wide">Create account</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Shown when logged in: chat in the middle, cart on the right (below the chat on a phone) -->
+    <section id="app-screen" class="layout" hidden>
+      <div class="chat-panel">
+        <div class="chat-head">
+          <div>
+            <h2>Genie</h2>
+            <p id="profile-line" class="muted small"></p>
+          </div>
+          <button id="new-chat" class="ghost" type="button">New chat</button>
+        </div>
+
+        <div id="messages" class="messages" aria-live="polite"></div>
+
+        <div class="examples">
+          <button class="chip" type="button" data-message="Something spicy under Rs 300">Something spicy under Rs 300</button>
+          <button class="chip" type="button" data-message="I'm hungry">I'm hungry</button>
+          <button class="chip" type="button" data-message="South Indian food rated 4 or more">South Indian food rated 4+</button>
+          <button class="chip" type="button" data-message="Paneer dishes under Rs 250">Paneer under Rs 250</button>
+        </div>
+
+        <form id="chat-form" class="composer">
+          <button id="mic-button" class="icon-button" type="button" title="Speak your message" aria-label="Speak your message" hidden>🎤</button>
+          <input id="chat-input" autocomplete="off" maxlength="1000" placeholder="Ask Genie for food…" aria-label="Message to Genie">
+          <button id="speaker-button" class="icon-button" type="button" title="Read Genie's replies aloud" aria-label="Read Genie's replies aloud" aria-pressed="false" hidden>🔈</button>
+          <button id="send-button" class="primary">Send</button>
+        </form>
+      </div>
+
+      <aside class="cart-panel">
+        <h2>Your cart</h2>
+        <p id="cart-restaurant" class="cart-restaurant"></p>
+        <ul id="cart-items" class="cart-items"></ul>
+        <p id="cart-empty" class="muted">Your cart is empty. Ask Genie for something tasty.</p>
+        <div id="cart-total-row" class="cart-total" hidden><span>Total</span><strong id="cart-total"></strong></div>
+        <button id="cart-order" class="primary wide" type="button" hidden>Order with Genie</button>
+      </aside>
+    </section>
+  </main>
+
+  <!-- Edit profile -->
+  <dialog id="profile-dialog">
+    <form id="profile-form">
+      <h2>Your profile</h2>
+      <div class="profile-slot"></div>
+      <div class="dialog-buttons">
+        <button id="profile-cancel" class="ghost" type="button">Cancel</button>
+        <button class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- The profile fields, used by both the sign-up form and the profile dialog -->
+  <template id="profile-fields">
+    <label>Name <input name="name" autocomplete="name"></label>
+    <label>Address <input name="address" autocomplete="street-address" placeholder="Flat, street, area"></label>
+    <div class="row">
+      <label>City
+        <select name="city" required>
+          <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+          <option>Hyderabad</option><option>Pune</option><option>Chennai</option>
+        </select>
+      </label>
+      <label>Diet
+        <select name="diet" required>
+          <option value="veg">Veg</option><option value="jain">Jain</option>
+          <option value="eggetarian">Eggetarian</option><option value="nonveg">Non-veg</option>
+        </select>
+      </label>
+    </div>
+    <label>Budget per order (Rs) <input name="default_budget" type="number" min="1" step="1" placeholder="e.g. 500"></label>
+    <fieldset class="allergens">
+      <legend>Allergies</legend>
+      <label class="check"><input type="checkbox" name="allergens" value="dairy"> Dairy</label>
+      <label class="check"><input type="checkbox" name="allergens" value="egg"> Egg</label>
+      <label class="check"><input type="checkbox" name="allergens" value="gluten"> Gluten</label>
+      <label class="check"><input type="checkbox" name="allergens" value="peanut"> Peanut</label>
+      <label class="check"><input type="checkbox" name="allergens" value="shellfish"> Shellfish</label>
+      <label class="check"><input type="checkbox" name="allergens" value="soy"> Soy</label>
+      <label class="check"><input type="checkbox" name="allergens" value="tree_nut"> Tree nuts</label>
+    </fieldset>
+  </template>
+
+  <div id="toast" class="toast" role="alert" hidden></div>
+</body>
+</html>

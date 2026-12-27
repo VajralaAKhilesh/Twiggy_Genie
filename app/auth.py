@@ -89,6 +89,12 @@ def user_from_token(token):
     return user
 
 
+def logout(token):
+    """Delete this token, so it stops working at once. The user's other tokens keep working."""
+    with get_connection() as connection:
+        connection.execute("DELETE FROM tokens WHERE token_hash = %s", (hash_token(token),))
+
+
 # ---------- Profiles ----------
 
 def _text_or_none(value):

@@ -120,6 +120,8 @@ async def run_turn(user, token, message, send):
         cart = (await client.call_tool("view_cart", {})).structured_content
 
     await send("text", {"text": text})
+    if meta.get("shown_dishes"):        # the dishes this reply offers, in order: the page shows them as cards
+        await send("dishes", {"dishes": meta["shown_dishes"]})
     await send("cart", cart)
     await anyio.to_thread.run_sync(chat_store.save_message, user["id"], "assistant", text, meta)
     stats["seconds"] = round(time.monotonic() - started, 2)
@@ -459,11 +461,11 @@ def shorten(name, data):
 def dishes_in(name, data):
     """The dishes a tool result showed, so Genie can remember their ids."""
     if name == "search_restaurants":
-        return [{"id": d["id"], "name": d["name"], "price": d["price"], "restaurant": r["name"]}
-                for r in data["restaurants"] for d in r["dishes"]]
+        return [{"id": d["id"], "name": d["name"], "price": d["price"], "spice": d["spice_level"],
+                 "restaurant": r["name"]} for r in data["restaurants"] for d in r["dishes"]]
     if name == "get_menu":
-        return [{"id": d["id"], "name": d["name"], "price": d["price"], "restaurant": data["restaurant"]["name"]}
-                for d in data["dishes"] if d["safe"]]
+        return [{"id": d["id"], "name": d["name"], "price": d["price"], "spice": d["spice_level"],
+                 "restaurant": data["restaurant"]["name"]} for d in data["dishes"] if d["safe"]]
     return []
 
 

@@ -73,3 +73,10 @@ AI tools: Claude chat for planning; Claude Code (Claude Opus 5.5) in VS Code for
 - AI: Genie now writes the dish id after each dish it offers, like [D1815]. Our code saves those ids in order for "the first one" and removes them before the user sees the text, replacing the old match by dish name. An empty answer from a model is now asked once more before moving to the next model. 5 new tests (44 Genie tests).
 - AI: ran Chat 3 ("order a biryani from Spice House 7") again with the real models: 3 LLM calls, no invented dishes. It said nothing was found and offered a wider search, although it had already searched for biryani at any restaurant.
 - Me: asked for the price check, the dish ids and the retry after an empty answer, and which prices count as real.
+
+## 2026-12-27: Step 10, the web page
+
+- AI: built the page in plain HTML, CSS and JavaScript (`app/static`), served at `/`: sign up, log in, profile, log out (the token is deleted on the server), a "Try a demo" button, the chat with live tool lines, dish cards with Add buttons, a live cart with + and -, a "Yes, place order" button after a preview, live order status, and browser voice input and read-aloud. Everything from the server goes on the page with `textContent`, never as HTML.
+- AI: added a `dishes` event to the chat stream and `GET /api/orders/{id}/events`, which streams one order's status until DELIVERED or CANCELLED, only for its owner. 7 new tests.
+- AI: one real chat with the demo profile (5 LLM calls) placed a real order. Two weak answers: "something spicy under 300" got a question about cuisine instead of a search, and "add the second one" (with no list shown before) made the model search and add a dish the user had never seen.
+- Me: chose the page's features, the demo profile, and voice with the browser's built-in speech.

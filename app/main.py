@@ -1,22 +1,30 @@
 # The web server: every URL of the app, built with FastAPI.
 # Start it from the project folder (with the venv on):  uvicorn app.main:app --reload
-# Then open http://127.0.0.1:8000/docs to try every URL in the browser.
+# Then open http://127.0.0.1:8000/ for the web page, or http://127.0.0.1:8000/docs to try every URL.
 #
 # This file only handles the web part: reading requests and sending replies.
 # The real work happens in app/auth.py (accounts, tokens), app/commerce.py (search, cart, orders)
 # and app/genie.py (the chat assistant).
 
+import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated
 
+import anyio.to_thread
 from fastapi import Depends, FastAPI, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.sse import EventSourceResponse, ServerSentEvent
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 
 from app import auth, chat_store, commerce, genie
 from app.mcp_server import mcp, mcp_app
+
+STATIC_DIR = Path(__file__).parent / "static"   # the web page: index.html, style.css, app.js
+ORDER_CHECK_SECONDS = 3                         # how often the order status stream looks for a change
+FINAL_STATUSES = {"DELIVERED", "CANCELLED"}
 
 
 @asynccontextmanager
@@ -145,6 +153,13 @@ def eval_token(body: EvalTokenBody):
 
 # ---------- Need a valid token: each one only ever sees the caller's own data ----------
 
+@app.post("/api/logout")
+def logout(user: dict = Depends(current_user), credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+    """Log out: this token stops working."""
+    auth.logout(credentials.credentials)
+    return {"logged_out": True}
+
+
 @app.get("/api/profile")
 def get_profile(user: dict = Depends(current_user)):
     return auth.public_profile(user)
@@ -216,6 +231,26 @@ def cancel(order_id: int, user: dict = Depends(current_user)):
     return commerce.cancel_order(user, order_id)
 
 
+def own_order(order_id: int, user: dict = Depends(current_user)):
+    """The order's current details, checked BEFORE the stream starts: someone else's order counts as
+    not found and gets a normal 400 reply. (Once a stream has started, its status code can't change.)"""
+    return commerce.track_order(user, order_id)
+
+
+@app.get("/api/orders/{order_id}/events", response_class=EventSourceResponse)
+async def order_events(order_id: int, user: dict = Depends(current_user), order: dict = Depends(own_order)):
+    """The order's status as server-sent events: one `status` event now, then one each time it changes,
+    until it is DELIVERED or CANCELLED. The page uses this to show the order moving along."""
+    while True:
+        yield ServerSentEvent(event="status", data={"order_id": order["order_id"], "status": order["status"]})
+        if order["status"] in FINAL_STATUSES:
+            return
+        last = order["status"]
+        while order["status"] == last:
+            await asyncio.sleep(ORDER_CHECK_SECONDS)        # await: the server serves others meanwhile
+            order = await anyio.to_thread.run_sync(commerce.track_order, user, order_id)
+
+
 # ---------- Genie: chat ----------
 
 def chat_user(user: dict = Depends(current_user)):
@@ -233,7 +268,7 @@ async def chat(
     credentials: HTTPAuthorizationCredentials = Depends(bearer),
 ):
     """Genie answers one message. The answer streams as server-sent events: each `yield` sends one event
-    (tool_start, tool_result, text, cart, done) to the browser as soon as it happens."""
+    (tool_start, tool_result, text, dishes, cart, done) to the browser as soon as it happens."""
     # Genie calls /mcp with the user's own token, exactly like an outside AI would.
     async for kind, data in genie.chat_events(user, credentials.credentials, body.message):
         yield ServerSentEvent(event=kind, data=data)
@@ -244,6 +279,16 @@ def reset_chat(user: dict = Depends(current_user)):
     """Start a new chat: Genie forgets the earlier messages."""
     chat_store.clear_chat(user["id"])
     return {"cleared": True}
+
+
+# ---------- The web page ----------
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")   # style.css and app.js
 
 
 # ---------- MCP: keep this LAST ----------

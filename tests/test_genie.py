@@ -422,6 +422,30 @@ def test_the_second_one_is_the_right_dish_when_two_have_the_same_name(fake_llm, 
     assert cart["restaurant"]["name"] == picked["second"]["restaurant"]
 
 
+def test_offered_dishes_are_sent_as_a_dishes_event(fake_llm, server_url, created_users):
+    token = new_token(created_users, diet="veg")
+
+    def brain(model, messages):
+        if user_said(messages) != "jeera rice please":
+            return say("You're welcome!")
+        if after_tool(messages) is None:
+            return use("search_restaurants", text="jeera rice")
+        dishes = found_dishes(messages)[:2]
+        return say("\n".join(f"{n}. {d['name']}, Rs {d['price']} [{d['id']}]" for n, d in enumerate(dishes, start=1)))
+    fake_llm.brain = brain
+
+    events = chat(server_url, token, "jeera rice please")
+    kinds = [kind for kind, _ in events]
+    assert kinds.index("text") < kinds.index("dishes") < kinds.index("cart")    # the cards come after the reply
+    offered = found_dishes(fake_llm.calls[-1]["messages"])[:2]
+    cards = first(events, "dishes")["dishes"]
+    assert [card["id"] for card in cards] == [dish["id"] for dish in offered]
+    assert {"name", "restaurant", "price", "spice"} <= set(cards[0])
+
+    events = chat(server_url, token, "thanks")                                    # no dishes offered: no cards
+    assert "dishes" not in [kind for kind, _ in events]
+
+
 def test_dish_ids_and_prices_are_read_from_a_reply():
     known = {"D0001": {"id": "D0001"}, "D0002": {"id": "D0002"}}
     text, shown = genie.read_dish_ids("1. Dosa [D0002]\n2. Idli [D0001]\n3. Made up [D9999]", known)
