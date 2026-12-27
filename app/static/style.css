@@ -258,7 +258,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 16px; }
 .step.current { background: var(--accent); color: #fff; font-weight: 600; }
 .order-card.cancelled .step { background: var(--soft); color: var(--muted); }
 
-.examples { display: flex; gap: 8px; overflow-x: auto; padding: 8px 16px; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px; }
 .chip {
   flex: none;
   padding: 6px 12px;

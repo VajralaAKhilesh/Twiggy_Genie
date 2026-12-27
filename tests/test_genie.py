@@ -448,9 +448,11 @@ def test_offered_dishes_are_sent_as_a_dishes_event(fake_llm, server_url, created
 
 def test_dish_ids_and_prices_are_read_from_a_reply():
     known = {"D0001": {"id": "D0001"}, "D0002": {"id": "D0002"}}
-    text, shown = genie.read_dish_ids("1. Dosa [D0002]\n2. Idli [D0001]\n3. Made up [D9999]", known)
-    assert text == "1. Dosa\n2. Idli\n3. Made up"                # every id is hidden,
+    text, shown = genie.read_dish_ids("1. Dosa [D0002]\n2. Idli [ D0001 ]\n3. Made up [D9999]", known)
+    assert text == "1. Dosa\n2. Idli\n3. Made up"                # every id is hidden, with or without spaces,
     assert shown == [known["D0002"], known["D0001"]]             # and only ids a tool returned are kept
+    assert genie.read_dish_ids("1. Idli 【D0001】\n2. Dosa (D0002)", known) == ("1. Idli\n2. Dosa",
+                                                                         [known["D0001"], known["D0002"]])
     assert genie.prices_in("₹272, Rs 1,020 or rs.99, in 3 hrs") == {272, 1020, 99}
 
 

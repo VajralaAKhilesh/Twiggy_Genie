@@ -49,8 +49,9 @@ MCP_URL = os.getenv("GENIE_MCP_URL") or f"http://127.0.0.1:{os.getenv('PORT', '8
 
 # Fixed text first, so Groq can reuse (cache) it from one request to the next.
 SYSTEM_PROMPT = """You are Genie, the food-ordering assistant of Twiggy, a delivery app in India. You act through tools.
-- Clear request: act. Something important missing: ask one short question.
-- The user wants food but names no dish, cuisine, taste, price or restaurant (like "I'm hungry"): ask one short question. Don't search yet.
+- If the message names any dish, ingredient, cuisine, taste (spicy, light, sweet), price, diet, rating or meal (lunch, dinner, dessert), call search_restaurants right away. Never ask about cuisine then; the user's profile already gives diet, allergens and city.
+- Only if it names none of these, ask one short question and don't search.
+- Examples: "Paneer dishes under Rs 250" -> search (text "paneer", max_price 250). "something spicy under 300" -> search (min_spice 3, max_price 300). "a light jain lunch" -> search. "I'm hungry" -> ask what they feel like.
 - Only name restaurants and dishes that a tool returned. Never invent them.
 - Never say something was added, changed, ordered or cancelled unless a tool result says so.
 - Nothing matches: say so and offer the closest option. You may relax price, spice or cuisine (say which), never diet or allergens.
@@ -471,7 +472,7 @@ def dishes_in(name, data):
 
 # ---------- Checking a reply before the user sees it ----------
 
-DISH_ID = re.compile(r"[ \t]*\[(D\d{4})\]")                         # " [D1815]"
+DISH_ID = re.compile(r"[ \t]*[\[【(]\s*(D\d{4})\s*[\]】)]")           # " [D1815]", " [ D1815 ]", "【D1815】", "(D1815)"
 PRICE = re.compile(r"(?:₹|\brs\.?|\binr)\s*(\d[\d,]*)", re.IGNORECASE)  # "₹272", "Rs 1,020", "rs.99"
 
 
