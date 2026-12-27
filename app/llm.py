@@ -112,7 +112,7 @@ def make_reply(text, tool_calls, usage=None):
     }
 
 
-async def call_model(model, messages, tools):
+async def call_model(model, messages, tools, tool_choice="auto"):
     """Ask one model once. Returns make_reply(...).
     Raises RateLimited (with Groq's wait time) or ModelFailed if it can't answer right now.
     `await` lets the server answer other requests while we wait for the model."""
@@ -121,6 +121,7 @@ async def call_model(model, messages, tools):
             model=model["name"],
             messages=messages,
             tools=tools,
+            tool_choice=tool_choice,        # "auto": the model decides; "required": it must call a tool
             reasoning_effort=REASONING_EFFORT,
             max_completion_tokens=model.get("max_output", MAX_OUTPUT_TOKENS),
             extra_body=model["settings"],   # fields the openai library doesn't know, sent to Groq as they are

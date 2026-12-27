@@ -31,8 +31,8 @@ class FakeLLM:
         self.calls = []      # every request Genie made: which model, and the messages it sent
         self.delay = 0       # seconds to wait before answering, like a real model
 
-    async def __call__(self, model, messages, tools):
-        self.calls.append({"model": model["name"], "messages": messages})
+    async def __call__(self, model, messages, tools, tool_choice="auto"):
+        self.calls.append({"model": model["name"], "messages": messages, "tool_choice": tool_choice})
         await asyncio.sleep(self.delay)
         return self.brain(model["name"], messages)
 
@@ -444,6 +444,30 @@ def test_offered_dishes_are_sent_as_a_dishes_event(fake_llm, server_url, created
 
     events = chat(server_url, token, "thanks")                                    # no dishes offered: no cards
     assert "dishes" not in [kind for kind, _ in events]
+
+
+@pytest.mark.parametrize("message", ["Paneer dishes under Rs 250", "something spicy under 300", "jain food, gluten free",
+                                     "chicken biryani for two", "a dessert under 150", "I want prawn curry"])
+def test_a_message_that_names_food_is_a_clear_request(message):
+    assert genie.names_food(message)
+
+
+@pytest.mark.parametrize("message", ["I'm hungry", "something nice", "make it two", "yes", "add the second one",
+                                     "order it", "track my order"])
+def test_a_vague_message_is_not_a_clear_request(message):
+    assert not genie.names_food(message)
+
+
+def test_a_clear_request_must_start_with_a_tool(fake_llm, server_url, created_users):
+    token = new_token(created_users, diet="veg")
+    fake_llm.brain = lambda model, messages: (
+        use("search_restaurants", text="paneer") if after_tool(messages) is None and user_said(messages) != "I'm hungry"
+        else say("What would you like?"))
+
+    chat(server_url, token, "Paneer dishes under Rs 250")
+    assert [call["tool_choice"] for call in fake_llm.calls] == ["required", "auto"]   # only the first call is forced
+    chat(server_url, token, "I'm hungry")
+    assert fake_llm.calls[-1]["tool_choice"] == "auto"                                # a vague message may get a question
 
 
 def test_dish_ids_and_prices_are_read_from_a_reply():
