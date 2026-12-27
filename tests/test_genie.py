@@ -1,13 +1,16 @@
 # Tests for Genie (app/genie.py) and the chat URLs in app/main.py.
-# A fake LLM stands in for Groq and Gemini, so these tests use none of our free requests.
+# A fake LLM stands in for Groq, so these tests use none of our free requests.
 # Everything else is real: the chat URL, Genie's MCP client, our /mcp tools and the database.
 # Each fake "brain" below plays the model: it reads what Genie sends and picks a tool or writes a reply.
 
 import asyncio
 import json
 import re
+import time
+from types import SimpleNamespace
 
 import httpx2
+import openai
 import pytest
 
 from app import auth, chat_store, genie, llm
@@ -39,8 +42,8 @@ def fake_llm(monkeypatch, server_url):
     """Genie with two fake models instead of the real ones, using the test server's /mcp."""
     monkeypatch.setattr(genie, "MCP_URL", f"{server_url}/mcp")
     monkeypatch.setattr(llm, "PROVIDERS", {"fake": {"base_url": "", "key_name": "FAKE_LLM_KEY"}})
-    monkeypatch.setattr(llm, "MODELS", [{"provider": "fake", "name": "fake-1"},
-                                        {"provider": "fake", "name": "fake-2"}])
+    monkeypatch.setattr(llm, "MODELS", [{"provider": "fake", "name": "fake-1", "settings": {}},
+                                        {"provider": "fake", "name": "fake-2", "settings": {}}])
     monkeypatch.setenv("FAKE_LLM_KEY", "not-a-real-key")
     monkeypatch.setattr(llm, "_resting_until", {})
     fake = FakeLLM()
@@ -149,8 +152,7 @@ def order_brain(model, messages):
                    quantity=2)
     if said == "order it":
         return use("preview_order")
-    if said == "yes":
-        return use("place_order", confirmation_id=confirmation_in(messages))
+    # No "yes" here: a plain yes never reaches the model, our code handles it.
 
 
 def test_a_normal_order_over_several_turns(fake_llm, server_url, created_users):
@@ -180,11 +182,17 @@ def test_a_normal_order_over_several_turns(fake_llm, server_url, created_users):
     assert len(fake_llm.calls) == calls_before + 1          # the turn ended right after the preview
     preview = first(events, "text")["text"]
     assert f"2 x {first_name}" in preview and 'Reply "yes"' in preview
+    preview_id = first(events, "tool_result")["result"]["confirmation_id"]
 
-    events = chat(server_url, token, "yes")
+    calls_before = len(fake_llm.calls)
+    events = chat(server_url, token, "Yes!")
+    assert len(fake_llm.calls) == calls_before                # a plain yes: our code placed it, no LLM call
+    assert first(events, "tool_start") == {"name": "place_order", "arguments": {"confirmation_id": preview_id}}
     result = first(events, "tool_result")
-    assert result["name"] == "place_order" and result["ok"] is True and result["result"]["placed"] is True
+    assert result["ok"] is True and result["result"]["placed"] is True
+    assert first(events, "text")["text"].startswith(f"Order placed! Order #{result['result']['order_id']}")
     assert first(events, "cart")["items"] == []
+    assert first(events, "done")["llm_calls"] == 0
 
     assert len(chat_store.recent_messages(created_users[0], 30)) == 10   # 5 messages and 5 replies, saved
 
@@ -220,33 +228,114 @@ def test_place_order_needs_a_preview_shown_in_an_earlier_turn(fake_llm, server_u
     assert len(first(events, "cart")["items"]) == 1
 
 
-def test_a_big_order_needs_a_second_yes_in_a_later_turn(fake_llm, server_url, created_users):
+def big_order(server_url, created_users, fake_llm):
+    """A user with Rs 2,040 in the cart (12 x Rs 170), who has just seen the preview."""
     token = new_token(created_users)
     with api(server_url, token) as http:
-        http.post("/api/cart/items", json={"dish_id": SAFE_DISH, "quantity": 12})   # 12 x Rs 170 = Rs 2,040
+        http.post("/api/cart/items", json={"dish_id": SAFE_DISH, "quantity": 12})
+    fake_llm.brain = lambda model, messages: use("preview_order")
+    events = chat(server_url, token, "order it")
+    assert "ask you once more" in first(events, "text")["text"]
+    return token
+
+
+def test_a_big_order_needs_a_second_plain_yes(fake_llm, server_url, created_users):
+    token = big_order(server_url, created_users, fake_llm)
+    calls_before = len(fake_llm.calls)
+
+    events = chat(server_url, token, "haan")                      # first yes: the server wants a second one
+    assert first(events, "tool_start")["arguments"].get("confirm_again") is None
+    assert first(events, "tool_result")["result"]["placed"] is False
+    assert first(events, "text")["text"].startswith("Please confirm once more.")
+
+    events = chat(server_url, token, "OK.")                       # second yes: confirm_again=true
+    assert first(events, "tool_start")["arguments"]["confirm_again"] is True
+    assert first(events, "tool_result")["result"]["placed"] is True
+    assert "Order placed!" in first(events, "text")["text"]
+    assert len(fake_llm.calls) == calls_before                    # both yeses were handled without the LLM
+
+
+def test_the_llm_cannot_skip_the_second_question(fake_llm, server_url, created_users):
+    token = big_order(server_url, created_users, fake_llm)
 
     def brain(model, messages):
-        if user_said(messages) == "order it":
-            return use("preview_order")
         result = after_tool(messages)
         if result is None:   # it tries to skip the second question with confirm_again=true straight away
             return use("place_order", confirmation_id=confirmation_in(messages), confirm_again=True)
-        if "Refused by Genie" in json.dumps(result):
-            return use("place_order", confirmation_id=confirmation_in(messages))
-        return say("Placed.")
+        return use("place_order", confirmation_id=confirmation_in(messages))
     fake_llm.brain = brain
 
-    events = chat(server_url, token, "order it")
-    assert "ask you once more" in first(events, "text")["text"]
-
-    events = chat(server_url, token, "yes")
+    # Not a plain yes, so these go to the LLM.
+    events = chat(server_url, token, "yes, go ahead and place it")
     results = [data for kind, data in events if kind == "tool_result"]
     assert results[0]["ok"] is False and "confirm_again" in results[0]["result"]["error"]
     assert results[1]["ok"] is True and results[1]["result"]["placed"] is False
     assert "Please confirm once more" in first(events, "text")["text"]
 
-    events = chat(server_url, token, "yes")
+    events = chat(server_url, token, "yes, I'm sure, place it")   # now the second question was asked earlier
     assert first(events, "tool_result")["result"]["placed"] is True
+
+
+# ---------- A plain yes, handled by our code ----------
+
+@pytest.mark.parametrize("message", ["yes", "Yes!", "  YES please ", "haan", "Haan ji", "ok", "Okay.",
+                                     "place it", "Confirm", "go ahead!"])
+def test_a_plain_yes(message):
+    assert genie.is_clear_yes(message)
+
+
+@pytest.mark.parametrize("message", ["yes but make it 3", "no", "yes, add a coke", "not yet", "ok what else",
+                                     "place it tomorrow", ""])
+def test_not_a_plain_yes(message):
+    assert not genie.is_clear_yes(message)
+
+
+def test_a_yes_with_a_change_goes_to_the_llm(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+    with api(server_url, token) as http:
+        http.post("/api/cart/items", json={"dish_id": SAFE_DISH})
+
+    def brain(model, messages):
+        if user_said(messages) == "order it":
+            return use("preview_order")
+        if after_tool(messages) is None:                          # "yes but make it 3": change, then preview again
+            return use("update_cart_item", dish_id=SAFE_DISH, quantity=3)
+        return use("preview_order")
+    fake_llm.brain = brain
+    chat(server_url, token, "order it")
+
+    calls_before = len(fake_llm.calls)
+    events = chat(server_url, token, "yes but make it 3")
+    assert len(fake_llm.calls) == calls_before + 2
+    assert tools_started(events) == ["update_cart_item", "preview_order"]   # no order placed
+    assert "3 x" in first(events, "text")["text"] and 'Reply "yes"' in first(events, "text")["text"]
+
+
+def test_a_yes_with_nothing_waiting_goes_to_the_llm(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+    fake_llm.brain = lambda model, messages: say("Yes to what? Tell me what you'd like to eat.")
+    events = chat(server_url, token, "yes")
+    assert tools_started(events) == [] and first(events, "done")["llm_calls"] == 1
+
+
+def test_a_yes_to_a_changed_cart_is_refused_kindly(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+    with api(server_url, token) as http:
+        http.post("/api/cart/items", json={"dish_id": SAFE_DISH})
+    fake_llm.brain = lambda model, messages: use("preview_order")
+    chat(server_url, token, "order it")
+    with api(server_url, token) as http:                        # the cart changes after the preview
+        http.post("/api/cart/items", json={"dish_id": SAFE_DISH})
+
+    events = chat(server_url, token, "yes")
+    assert first(events, "tool_result")["ok"] is False
+    text = first(events, "text")["text"]
+    assert text.startswith("I couldn't place the order. The cart changed") and "preview_order" not in text
+
+    fake_llm.brain = lambda model, messages: say("What would you like to do?")
+    calls_before = len(fake_llm.calls)
+    chat(server_url, token, "yes")                              # nothing is waiting any more: the LLM answers
+    assert len(fake_llm.calls) == calls_before + 1
 
 
 def test_a_peanut_dish_is_refused(fake_llm, server_url, created_users):
@@ -276,18 +365,102 @@ def test_switches_to_the_next_model_in_the_middle_of_a_turn(fake_llm, server_url
     done = first(chat(server_url, token, "paneer please"), "done")
     assert done["model"] == "fake-2" and done["llm_calls"] == 3
     handed_over = fake_llm.calls[-1]["messages"]
-    assert all(m["role"] != "tool" and "tool_calls" not in m for m in handed_over)   # nothing in fake-1's format...
-    assert "search_restaurants" in handed_over[-1]["content"]                       # ...the results as plain text
+    assert handed_over[-1]["role"] == "tool" and handed_over[-1]["name"] == "search_restaurants"   # same format
 
     chat(server_url, token, "thanks")                 # fake-1 rests for a minute,
     assert fake_llm.calls[-1]["model"] == "fake-2"    # so the next turn starts with fake-2
 
 
 def test_models_without_a_key_are_skipped(monkeypatch):
-    monkeypatch.setenv("GROQ_API_KEY", "not-a-real-key")
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr(llm, "_resting_until", {})
-    assert [model["name"] for model in llm.available_models()] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+    monkeypatch.setenv("GROQ_API_KEY", "not-a-real-key")
+    assert [model["name"] for model in llm.available_models()] == [
+        "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+    monkeypatch.delenv("GROQ_API_KEY")
+    assert llm.available_models() == []
+
+
+# ---------- Rate limits ----------
+
+def test_a_short_rate_limit_waits_and_asks_the_same_model_again(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+
+    def brain(model, messages):
+        if len(fake_llm.calls) == 1:
+            raise llm.RateLimited(wait=1)             # "try again in 1 second"
+        return say("Hi!")
+    fake_llm.brain = brain
+
+    done = first(chat(server_url, token, "hello"), "done")
+    assert [call["model"] for call in fake_llm.calls] == ["fake-1", "fake-1"]
+    assert done["model"] == "fake-1" and done["llm_calls"] == 2 and done["seconds"] >= 1
+
+
+def test_a_long_rate_limit_moves_to_the_next_model(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+
+    def brain(model, messages):
+        if model == "fake-1":
+            raise llm.RateLimited(wait=30)            # too long to wait for
+        return say("Hi!")
+    fake_llm.brain = brain
+
+    done = first(chat(server_url, token, "hello"), "done")
+    assert [call["model"] for call in fake_llm.calls] == ["fake-1", "fake-2"]
+    assert done["model"] == "fake-2" and done["seconds"] < 10
+    assert llm._resting_until["fake-1"] - time.monotonic() > 20   # fake-1 rests for Groq's 30 seconds
+
+
+def test_only_one_retry_after_a_short_wait(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+
+    def brain(model, messages):
+        if model == "fake-1":
+            raise llm.RateLimited(wait=0.2)           # short, but it happens again after the wait
+        return say("Hi!")
+    fake_llm.brain = brain
+
+    chat(server_url, token, "hello")
+    assert [call["model"] for call in fake_llm.calls] == ["fake-1", "fake-1", "fake-2"]
+
+
+def test_when_every_model_is_busy_the_user_is_told_kindly(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+
+    def brain(model, messages):
+        raise llm.RateLimited(wait=None)              # Groq didn't say how long: each model rests a minute
+    fake_llm.brain = brain
+
+    events = chat(server_url, token, "hello")
+    assert first(events, "text")["text"] == genie.BUSY_TEXT
+    assert first(events, "done")["llm_calls"] == 2
+
+    events = chat(server_url, token, "hello?")                    # both still resting: no call is wasted
+    assert first(events, "text")["text"] == genie.BUSY_TEXT
+    assert first(events, "done")["llm_calls"] == 0
+
+
+@pytest.mark.anyio
+async def test_groqs_wait_time_is_read_from_its_answer(monkeypatch):
+    request = httpx2.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    headers = {}
+
+    class FakeCompletions:                        # stands in for the openai library's client
+        async def create(self, **request_fields):
+            response = httpx2.Response(429, headers=headers, request=request)
+            raise openai.RateLimitError("Rate limit reached", response=response, body=None)
+    monkeypatch.setattr(llm, "_client", lambda provider: SimpleNamespace(chat=SimpleNamespace(
+        completions=FakeCompletions())))
+
+    headers["retry-after"] = "7"
+    with pytest.raises(llm.RateLimited) as caught:
+        await llm.call_model(llm.MODELS[0], [], [])
+    assert caught.value.wait == 7.0
+
+    del headers["retry-after"]                    # no header: we don't know how long
+    with pytest.raises(llm.RateLimited) as caught:
+        await llm.call_model(llm.MODELS[0], [], [])
+    assert caught.value.wait is None
 
 
 def test_stops_after_8_llm_calls(fake_llm, server_url, created_users):
@@ -342,3 +515,9 @@ def test_tool_schemas_are_simplified_for_the_llm():
         "anyOf": [{"type": "string"}, {"type": "null"}], "default": None, "title": "City", "description": "A city"}}}
     assert genie.simplify_schema(schema) == {
         "type": "object", "properties": {"city": {"type": "string", "description": "A city"}}}
+
+
+def test_the_llm_gets_only_the_first_sentence_of_each_tool_description():
+    tool = SimpleNamespace(name="cancel_order", input_schema={"type": "object", "properties": {}},
+                           description="Cancel one of the user's orders. Only possible while it is\nPLACED or ACCEPTED.")
+    assert genie.llm_tool(tool)["function"]["description"] == "Cancel one of the user's orders."

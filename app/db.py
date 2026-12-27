@@ -5,6 +5,7 @@
 # to Neon takes about 0.7 seconds; borrowing an open one from the pool is almost instant.
 
 import atexit
+import logging
 import os
 
 from dotenv import load_dotenv
@@ -12,6 +13,11 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool, PoolTimeout
 
 load_dotenv()  # copies the values from .env into os.environ
+
+# The pool's own warnings can name the database's host (like "error connecting in 'pool-1': failed to
+# resolve host ..."), and on Render they would land in the logs. Show only its errors; it logs none of
+# its own, and our RuntimeError below still explains a failed connection without naming the host.
+logging.getLogger("psycopg.pool").setLevel(logging.ERROR)
 
 CONNECT_SECONDS = 10   # give up if the database doesn't answer within this time
 _pool = None           # created the first time get_connection() is called

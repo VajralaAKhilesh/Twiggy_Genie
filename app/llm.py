@@ -1,29 +1,33 @@
 # Step 9: talking to the LLM, the AI model that writes Genie's replies and picks its tools.
-# Groq and Gemini both accept OpenAI's request format, so the `openai` library talks to both:
-# only the web address and the key change. To swap or add a model, edit PROVIDERS and MODELS below.
+# Groq accepts OpenAI's request format, so the `openai` library talks to it: only the web address and
+# the key are Groq's. To swap the provider or a model, edit PROVIDERS and MODELS below.
 
 import logging
 import os
 import time
 
-from openai import APIError, AsyncOpenAI
+from openai import APIError, AsyncOpenAI, RateLimitError
 
 PROVIDERS = {
     "groq": {"base_url": "https://api.groq.com/openai/v1", "key_name": "GROQ_API_KEY"},
-    "gemini": {"base_url": "https://generativelanguage.googleapis.com/v1beta/openai/", "key_name": "GEMINI_API_KEY"},
 }
 
 # Tried in this order. If one is rate limited, too slow or fails, Genie continues with the next one.
+# "settings" are extra request fields only that model needs. Qwen writes its hidden thinking into the
+# reply unless told otherwise, and Groq refuses that together with tools, so we ask it to hide it.
+# "max_output": on Groq's free plan Qwen may write only 1,000 tokens a minute, and Groq refuses any
+# request that asks for more, so Qwen gets a smaller limit than the default below.
 MODELS = [
-    {"provider": "groq", "name": "openai/gpt-oss-120b"},
-    {"provider": "gemini", "name": "gemini-3.5-flash-lite"},
-    {"provider": "groq", "name": "openai/gpt-oss-20b"},
+    {"provider": "groq", "name": "openai/gpt-oss-120b", "settings": {}},
+    {"provider": "groq", "name": "qwen/qwen3.8-27b", "settings": {"reasoning_format": "hidden"}, "max_output": 500},
+    {"provider": "groq", "name": "openai/gpt-oss-20b", "settings": {}},
 ]
 
 TIMEOUT_SECONDS = 20         # a model that takes longer than this counts as "too slow"
 REST_SECONDS = 60            # after a failure, skip that model for a minute (Groq's limits are per minute)
-MAX_OUTPUT_TOKENS = 1024     # includes the model's hidden thinking; Genie's replies are short
-REASONING_EFFORT = "low"     # less hidden thinking: faster and fewer tokens. Groq and Gemini both accept "low".
+MAX_WAIT_SECONDS = 10        # rate limited, and Groq says to wait this long or less: wait, then retry once
+MAX_OUTPUT_TOKENS = 1024     # unless the model sets its own max_output; includes the model's hidden thinking
+REASONING_EFFORT = "low"     # less hidden thinking: faster and fewer tokens. All three models accept "low".
 
 log = logging.getLogger("genie")
 _clients = {}                # provider -> its client, made once and reused
@@ -34,18 +38,28 @@ class ModelFailed(Exception):
     """This model couldn't answer right now. Genie moves on to the next model."""
 
 
+class RateLimited(ModelFailed):
+    """Groq said "too many requests". `wait` = the seconds it asked us to wait, or None if it didn't say."""
+
+    def __init__(self, wait):
+        super().__init__(f"rate limited, wait {wait} s")
+        self.wait = wait
+
+
+def models_with_key():
+    """The models whose provider's key is in .env (or in Render's settings)."""
+    return [model for model in MODELS if os.getenv(PROVIDERS[model["provider"]]["key_name"])]
+
+
 def available_models():
-    """The models we can use now: those whose key is in .env, minus any that failed in the last minute.
-    If every model is resting, try them all anyway rather than give up."""
-    with_key = [model for model in MODELS if os.getenv(PROVIDERS[model["provider"]]["key_name"])]
+    """The models we can ask now: those with a key, minus any that are resting after a failure."""
     now = time.monotonic()
-    rested = [model for model in with_key if _resting_until.get(model["name"], 0) <= now]
-    return rested or with_key
+    return [model for model in models_with_key() if _resting_until.get(model["name"], 0) <= now]
 
 
-def rest(model):
-    """Skip this model for REST_SECONDS."""
-    _resting_until[model["name"]] = time.monotonic() + REST_SECONDS
+def rest(model, seconds=None):
+    """Skip this model for `seconds` (how long Groq asked us to wait), or REST_SECONDS if we don't know."""
+    _resting_until[model["name"]] = time.monotonic() + (seconds or REST_SECONDS)
 
 
 def _client(provider):
@@ -55,24 +69,19 @@ def _client(provider):
             api_key=os.environ[settings["key_name"]],
             base_url=settings["base_url"],
             timeout=TIMEOUT_SECONDS,
-            max_retries=0,   # don't wait and retry the same model: moving on to the next model is faster
+            max_retries=0,   # the library must not retry on its own: Genie decides when to wait or move on
         )
     return _clients[provider]
 
 
 def make_reply(text, tool_calls, usage=None):
     """One answer in the same shape, whichever model gave it.
-    tool_calls: a list of {"id", "name", "arguments" (a JSON string), "extra" (optional)}.
+    tool_calls: a list of {"id", "name", "arguments" (a JSON string)}.
     assistant_message: the same answer in the format a model expects to get back in the next request."""
     message = {"role": "assistant", "content": text}
     if tool_calls:
         message["tool_calls"] = [
-            {
-                "id": call["id"],
-                "type": "function",
-                "function": {"name": call["name"], "arguments": call["arguments"]},
-                **call.get("extra", {}),   # Gemini's "thought signature", sent back exactly as it came
-            }
+            {"id": call["id"], "type": "function", "function": {"name": call["name"], "arguments": call["arguments"]}}
             for call in tool_calls
         ]
     return {
@@ -84,7 +93,8 @@ def make_reply(text, tool_calls, usage=None):
 
 
 async def call_model(model, messages, tools):
-    """Ask one model once. Returns make_reply(...). Raises ModelFailed if it can't answer right now.
+    """Ask one model once. Returns make_reply(...).
+    Raises RateLimited (with Groq's wait time) or ModelFailed if it can't answer right now.
     `await` lets the server answer other requests while we wait for the model."""
     try:
         response = await _client(model["provider"]).chat.completions.create(
@@ -92,10 +102,15 @@ async def call_model(model, messages, tools):
             messages=messages,
             tools=tools,
             reasoning_effort=REASONING_EFFORT,
-            max_completion_tokens=MAX_OUTPUT_TOKENS,
+            max_completion_tokens=model.get("max_output", MAX_OUTPUT_TOKENS),
+            extra_body=model["settings"],   # fields the openai library doesn't know, sent to Groq as they are
         )
+    except RateLimitError as error:
+        wait = retry_after(error)
+        log.warning("model %s is rate limited; Groq asks to wait %s s", model["name"], wait)
+        raise RateLimited(wait) from None
     except APIError as error:
-        # Rate limited (429), too slow (timeout), provider trouble (5xx), or a broken tool call (400).
+        # Too slow (timeout), provider trouble (5xx), or a broken tool call (400).
         # Log only the kind of error and its status code: never the request, which holds the key.
         status = getattr(error, "status_code", "")
         log.warning("model %s failed: %s %s", model["name"], type(error).__name__, status)
@@ -103,19 +118,23 @@ async def call_model(model, messages, tools):
 
     message = response.choices[0].message
     tool_calls = [
-        {
-            "id": call.id,
-            "name": call.function.name,
-            "arguments": call.function.arguments or "{}",
-            # Keep only Gemini's signature field; other providers may reject extra fields they don't know.
-            "extra": {key: value for key, value in (call.model_extra or {}).items() if key == "extra_content"},
-        }
+        {"id": call.id, "name": call.function.name, "arguments": call.function.arguments or "{}"}
         for call in (message.tool_calls or [])
         if call.type == "function"
     ]
     if not message.content and not tool_calls:
-        raise ModelFailed("empty answer")   # for example, it used up MAX_OUTPUT_TOKENS while thinking
+        # For example, it used up its output tokens while thinking.
+        log.warning("model %s gave an empty answer", model["name"])
+        raise ModelFailed("empty answer")
     return make_reply(message.content, tool_calls, _usage(response.usage))
+
+
+def retry_after(error):
+    """How many seconds Groq asked us to wait, from the "retry-after" header of its 429 answer. None if missing."""
+    try:
+        return float(error.response.headers.get("retry-after"))
+    except (TypeError, ValueError):
+        return None
 
 
 def _usage(usage):
