@@ -38,6 +38,10 @@ class ModelFailed(Exception):
     """This model couldn't answer right now. Genie moves on to the next model."""
 
 
+class EmptyAnswer(ModelFailed):
+    """The model answered with no text and no tool call. Genie asks the same model once more."""
+
+
 class RateLimited(ModelFailed):
     """Groq said "too many requests". `wait` = the seconds it asked us to wait, or None if it didn't say."""
 
@@ -125,7 +129,7 @@ async def call_model(model, messages, tools):
     if not message.content and not tool_calls:
         # For example, it used up its output tokens while thinking.
         log.warning("model %s gave an empty answer", model["name"])
-        raise ModelFailed("empty answer")
+        raise EmptyAnswer("empty answer")
     return make_reply(message.content, tool_calls, _usage(response.usage))
 
 

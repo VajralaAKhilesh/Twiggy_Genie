@@ -66,3 +66,10 @@ AI tools: Claude chat for planning; Claude Code (Claude Opus 5.5) in VS Code for
 - AI: a plain yes ("yes", "haan", "ok", "place it", "confirm") to an order waiting from an earlier turn now calls `place_order` in code, without the LLM, and our code writes the reply. Shortened the tool descriptions and system prompt the LLM gets (about 1,650 to 1,300 tokens by a rough count), added prompt rules for vague requests and unknown restaurants, and hid the connection-pool warnings that named the database host. The Genie tests went from 12 to 39; all 173 tests pass, and breaking the plain yes and the short wait on purpose made 5 tests fail.
 - AI: ran the 3 real chats again (18 real LLM calls, 3 of them to check Qwen). The "yes" in Chat 1 used no LLM call and got the second question for the over-budget order, and "I'm hungry" got one question and no search. Still failing: for "Spice House 7" the model searched four times, then listed three biryanis that no tool had returned.
 - Me: chose Groq only and the model order, the wait-and-retry rule, the plain yes in code and the new prompt rules.
+
+## 2026-12-27: Step 9 finished, price check and dish ids
+
+- AI: added a price check in code. Every price in Genie's reply must come from a tool result, the cart, the user's message, the budget or the dishes shown earlier. If not, the model is asked once to fix it; if it fails again, our code lists the dishes the search really found, or says nothing was found.
+- AI: Genie now writes the dish id after each dish it offers, like [D1815]. Our code saves those ids in order for "the first one" and removes them before the user sees the text, replacing the old match by dish name. An empty answer from a model is now asked once more before moving to the next model. 5 new tests (44 Genie tests).
+- AI: ran Chat 3 ("order a biryani from Spice House 7") again with the real models: 3 LLM calls, no invented dishes. It said nothing was found and offered a wider search, although it had already searched for biryani at any restaurant.
+- Me: asked for the price check, the dish ids and the retry after an empty answer, and which prices count as real.

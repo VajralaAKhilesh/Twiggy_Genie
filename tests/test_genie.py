@@ -142,7 +142,8 @@ def order_brain(model, messages):
         if result is None:
             return use("search_restaurants", min_spice=3, max_price=300)
         dishes = [dish for restaurant in result["restaurants"] for dish in restaurant["dishes"]]
-        return say("\n".join(f"{n}. {d['name']}: Rs {d['price']}" for n, d in enumerate(dishes[:3], start=1)))
+        return say("\n".join(f"{n}. {d['name']}: Rs {d['price']} [{d['id']}]"
+                             for n, d in enumerate(dishes[:3], start=1)))
     if result is not None:
         return say("Done.")
     if said == "add the first one":
@@ -162,6 +163,7 @@ def test_a_normal_order_over_several_turns(fake_llm, server_url, created_users):
     events = chat(server_url, token, "something spicy under 300")
     assert tools_started(events) == ["search_restaurants"]
     listed = first(events, "text")["text"]
+    assert "[D" not in listed                                   # the ids are hidden from the user
     done = first(events, "done")
     assert done["model"] == "fake-1" and done["llm_calls"] == 2 and done["tool_calls"] == 1
     assert set(done["tokens"]) == {"prompt", "completion", "cached"} and done["seconds"] > 0
@@ -349,6 +351,85 @@ def test_a_peanut_dish_is_refused(fake_llm, server_url, created_users):
     assert "peanut" in fake_llm.calls[-1]["messages"][-1]["content"]   # the model was told why
 
 
+# ---------- Checking replies: real prices, and dish ids ----------
+
+def asked_to_fix(messages):
+    """True if our code just asked the model to fix its reply."""
+    return messages[-1]["role"] == "user" and "<app_check>" in messages[-1]["content"]
+
+
+def found_dishes(messages):
+    """The dishes in this turn's last search result, each with its restaurant's name."""
+    result = next(json.loads(m["content"]) for m in reversed(messages) if m["role"] == "tool")
+    return [dict(dish, restaurant=r["name"]) for r in result["restaurants"] for dish in r["dishes"]]
+
+
+def test_a_made_up_price_gets_one_chance_to_be_fixed(fake_llm, server_url, created_users):
+    token = new_token(created_users, diet="veg")
+
+    def brain(model, messages):
+        if after_tool(messages) is None and not asked_to_fix(messages):
+            return use("search_restaurants", text="jeera rice")
+        if not asked_to_fix(messages):
+            return say("1. Chicken Biryani, Rs 250, Tadka Cafe 73 [D9999]")      # invented dish and price
+        dish = found_dishes(messages)[0]
+        return say(f"1. {dish['name']}, Rs {dish['price']}, {dish['restaurant']} [{dish['id']}]")
+    fake_llm.brain = brain
+
+    events = chat(server_url, token, "biryani please")
+    text = first(events, "text")["text"]
+    dish = found_dishes(fake_llm.calls[-1]["messages"])[0]
+    assert text == f"1. {dish['name']}, Rs {dish['price']}, {dish['restaurant']}"   # the fixed reply, no id
+    assert "Rs 250" in fake_llm.calls[-1]["messages"][-1]["content"]     # the model was told which price
+    assert first(events, "done")["llm_calls"] == 3
+
+
+def test_a_made_up_price_twice_is_replaced_by_what_the_search_found(fake_llm, server_url, created_users):
+    token = new_token(created_users, diet="veg")
+    fake_llm.brain = lambda model, messages: (
+        use("search_restaurants", text="jeera rice") if after_tool(messages) is None and not asked_to_fix(messages)
+        else say("Try our Chicken Biryani for just ₹250!"))
+
+    events = chat(server_url, token, "biryani please")
+    text = first(events, "text")["text"]
+    assert text.startswith("I couldn't find exactly that.") and "Jeera Rice" in text and "250" not in text
+    assert first(events, "done")["llm_calls"] == 3
+
+
+def test_the_second_one_is_the_right_dish_when_two_have_the_same_name(fake_llm, server_url, created_users):
+    token = new_token(created_users, diet="veg")
+    picked = {}
+
+    def brain(model, messages):
+        if user_said(messages) == "jeera rice please":
+            if after_tool(messages) is None:
+                return use("search_restaurants", text="jeera rice")
+            dishes = found_dishes(messages)
+            one, two = next((a, b) for a in dishes for b in dishes
+                            if a["name"] == b["name"] and a["restaurant"] != b["restaurant"])
+            picked["second"] = two
+            return say(f"1. {one['name']}, Rs {one['price']}, {one['restaurant']} [{one['id']}]\n"
+                       f"2. {two['name']}, Rs {two['price']}, {two['restaurant']} [{two['id']}]")
+        if after_tool(messages) is None:      # "add the second one": its id comes from the app's context
+            return use("add_to_cart", dish_id=re.search(r"^2\. (D\d{4}) ", turn_message(messages), re.M).group(1))
+        return say("Added.")
+    fake_llm.brain = brain
+
+    listed = first(chat(server_url, token, "jeera rice please"), "text")["text"]
+    assert "[D" not in listed
+    cart = first(chat(server_url, token, "add the second one"), "cart")
+    assert [item["dish_id"] for item in cart["items"]] == [picked["second"]["id"]]
+    assert cart["restaurant"]["name"] == picked["second"]["restaurant"]
+
+
+def test_dish_ids_and_prices_are_read_from_a_reply():
+    known = {"D0001": {"id": "D0001"}, "D0002": {"id": "D0002"}}
+    text, shown = genie.read_dish_ids("1. Dosa [D0002]\n2. Idli [D0001]\n3. Made up [D9999]", known)
+    assert text == "1. Dosa\n2. Idli\n3. Made up"                # every id is hidden,
+    assert shown == [known["D0002"], known["D0001"]]             # and only ids a tool returned are kept
+    assert genie.prices_in("₹272, Rs 1,020 or rs.99, in 3 hrs") == {272, 1020, 99}
+
+
 # ---------- Models and limits ----------
 
 def test_switches_to_the_next_model_in_the_middle_of_a_turn(fake_llm, server_url, created_users):
@@ -369,6 +450,22 @@ def test_switches_to_the_next_model_in_the_middle_of_a_turn(fake_llm, server_url
 
     chat(server_url, token, "thanks")                 # fake-1 rests for a minute,
     assert fake_llm.calls[-1]["model"] == "fake-2"    # so the next turn starts with fake-2
+
+
+def test_an_empty_answer_is_asked_again_once(fake_llm, server_url, created_users):
+    token = new_token(created_users)
+
+    def brain(model, messages):
+        if model == "fake-1" and len(fake_llm.calls) in (1, 3, 4):
+            raise llm.EmptyAnswer("empty answer")
+        return say("Hi!")
+    fake_llm.brain = brain
+
+    done = first(chat(server_url, token, "hello"), "done")           # empty, asked again: it answers
+    assert done["model"] == "fake-1" and done["llm_calls"] == 2
+    done = first(chat(server_url, token, "hello again"), "done")     # empty twice: the next model answers
+    assert done["model"] == "fake-2"
+    assert [call["model"] for call in fake_llm.calls] == ["fake-1", "fake-1", "fake-1", "fake-1", "fake-2"]
 
 
 def test_models_without_a_key_are_skipped(monkeypatch):
